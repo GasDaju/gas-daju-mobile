@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
 
@@ -8,17 +11,95 @@ class RegisterPage extends StatefulWidget {
 
 class _RegisterPageState extends State<RegisterPage> {
   String selectedRole = 'CUSTOMER';
+  final String baseUrl= 'http://10.0.2.2:8000';
 
   final nameController = TextEditingController();
   final phoneController = TextEditingController();
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
+  final locationController = TextEditingController();
 
   bool hidePassword = true;
+  bool isLoading = false;
 
   final Color primaryColor = const Color(0xFFAD3636);
   final Color darkColor = const Color(0xFF480708);
 
+  //Registration API
+
+  Future<void> registerUser() async {
+
+    if (nameController.text.isEmpty ||
+        phoneController.text.isEmpty ||
+        emailController.text.isEmpty ||
+        passwordController.text.isEmpty ||
+        locationController.text.isEmpty ||
+        selectedRole.isEmpty) {
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please fill in all fields')),
+      );
+      return;
+    }
+    var url = Uri.parse('$baseUrl/api/accounts/register/');
+
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      var response = await http.post(
+        url,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'full_name': nameController.text,
+          'phone_number': phoneController.text,
+          'email': emailController.text,
+          'location': locationController.text,
+          'password': passwordController.text,
+          'role': selectedRole,
+        }),
+      );
+      if (!mounted) return;
+
+      if (response.statusCode == 201) {
+        nameController.clear();
+        phoneController.clear();
+        emailController.clear();
+        locationController.clear();
+        passwordController.clear();
+
+        setState(() {
+          selectedRole = 'CUSTOMER';
+          hidePassword = true;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Registration successful'),
+          ),
+        );
+      }
+      else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(response.body)),
+        );
+      }
+    }
+    catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not connect to the server.')),
+      );
+    }
+    finally {
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
   @override
     Widget build(BuildContext context){
     return Scaffold(
@@ -53,7 +134,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 'gas chiyo? Dai lai sodha',
                 style: TextStyle(fontSize: 14),
               ),
-              const SizedBox(height: 35),
+              const SizedBox(height: 15),
 
               Text(
                 'Register Here',
@@ -90,7 +171,7 @@ class _RegisterPageState extends State<RegisterPage> {
               buildTextField('Name', nameController),
               buildTextField('Phone', phoneController),
               buildTextField('Email', emailController),
-              buildTextField('Password', passwordController),
+              buildTextField('Location', locationController),
 
               TextField(
                 controller: passwordController,
@@ -124,12 +205,14 @@ class _RegisterPageState extends State<RegisterPage> {
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton(
-                  onPressed: (){},
+                  onPressed: isLoading ? null : registerUser,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primaryColor,
                     foregroundColor: Colors.white,
                   ),
-                  child: const Text(
+                  child: isLoading
+                      ? const CircularProgressIndicator(color : Colors.white)
+                      : const Text(
                     'Create Account',
                     style: TextStyle(fontSize: 17),
                   ),
