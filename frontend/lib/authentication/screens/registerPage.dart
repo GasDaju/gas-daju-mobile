@@ -31,10 +31,11 @@ class _RegisterPageState extends State<RegisterPage> {
             children: [
               const SizedBox(height: 25),
 
-              Icon(
-                Icons.local_gas_station,
-                size: 55,
-                color: primaryColor,
+              Image.asset(
+                'assets/images/logo.png',
+                height: 70,
+                width: 70,
+                fit: BoxFit.contain,
               ),
 
               const SizedBox(height: 8),
@@ -68,13 +69,20 @@ class _RegisterPageState extends State<RegisterPage> {
               const Text('Create your account to get started'),
               const SizedBox(height: 25),
 
-              Row(
-                children: [
-                  roleButton('Household', 'CUSTOMER'),
-                  roleButton('Business', 'BUSINESS'),
-                  roleButton('LPG Dealer', 'DEALER'),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAE6E6),
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Row(
+                  children: [
+                    roleButton('Household', 'CUSTOMER'),
+                    roleButton('Business', 'BUSINESS'),
+                    roleButton('LPG Dealer', 'DEALER'),
 
-                ],
+                  ],
+                ),
               ),
 
               const SizedBox(height: 25),
