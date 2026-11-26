@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+
 class loginPage extends StatefulWidget {
   const loginPage({super.key});
 
@@ -8,6 +10,6 @@ class loginPage extends StatefulWidget {
 class _loginPageState extends State<loginPage> {
   @override
   Widget build(BuildContext context) {
-    return const Placeholder();
+    return Scaffold();
   }
 }
