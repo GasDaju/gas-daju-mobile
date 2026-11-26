@@ -39,7 +39,7 @@ class _SplashscreenState extends State<Splashscreen> {
                   borderRadius: BorderRadius.circular(30),
                 ),
                 child: Image.asset(
-                  'assets/logo.png',
+                  'assets/images/logo.png',
                   fit : BoxFit.contain,
                 ),
           ),

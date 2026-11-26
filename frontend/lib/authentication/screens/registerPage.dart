@@ -131,7 +131,7 @@ class _RegisterPageState extends State<RegisterPage> {
               ),
 
               const Text(
-                'gas chiyo? Dai lai sodha',
+                'ग्यास चाहियो? दाजुलाई सोध!',
                 style: TextStyle(fontSize: 14),
               ),
               const SizedBox(height: 15),
