@@ -11,7 +11,7 @@ class RegisterPage extends StatefulWidget {
 
 class _RegisterPageState extends State<RegisterPage> {
   String selectedRole = 'CUSTOMER';
-  final String baseUrl= 'http://10.0.2.2:8000';
+  final String baseUrl= 'http://0.0.0.0:8000';
 
   final nameController = TextEditingController();
   final phoneController = TextEditingController();
