@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'LoginPage.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -11,7 +12,7 @@ class RegisterPage extends StatefulWidget {
 
 class _RegisterPageState extends State<RegisterPage> {
   String selectedRole = 'CUSTOMER';
-  final String baseUrl= 'http://0.0.0.0:8000';
+  final String baseUrl= 'https://gas-daju-backend.onrender.com';
 
   final nameController = TextEditingController();
   final phoneController = TextEditingController();
@@ -217,6 +218,24 @@ class _RegisterPageState extends State<RegisterPage> {
                     style: TextStyle(fontSize: 17),
                   ),
                 ),
+
+              ),
+              const SizedBox(height: 10),
+              TextButton(
+                onPressed: (){
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => LoginPage(),
+                    ),
+                  );
+                },
+                child: const Text(
+                  'Already have an account? Login',
+                  style: TextStyle(
+                    color: Color(0xFFAD3636),
+                ),
+              ),
               ),
             ],
           ),

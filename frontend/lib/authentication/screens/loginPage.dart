@@ -20,7 +20,7 @@ class _LoginPageState extends State<LoginPage> {
   final FlutterSecureStorage secureStorage =
   const FlutterSecureStorage();
 
-  final String baseUrl = 'http://0.0.0.0:8000';
+  final String baseUrl = 'https://gas-daju-backend.onrender.com';
 
   final Color primaryColor = const Color(0xFFAD3636);
   final Color darkColor = const Color(0xFF480708);
