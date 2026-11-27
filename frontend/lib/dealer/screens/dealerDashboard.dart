@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 class dealerDashboard extends StatefulWidget {
-  const dealerDashboard({super.key});
+  final Map<String, dynamic> profileData;
+  const dealerDashboard({
+    super.key,
+    required this.profileData,
+  });
 
   @override
   State<dealerDashboard> createState() => dealerDashboardState();
@@ -14,40 +18,82 @@ class dealerDashboardState extends State<dealerDashboard> {
       backgroundColor: const Color(0xFFF5F0F0),
 
       body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-
-            child: Column(
+        child: Column(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 25, vertical: 20),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFF7F7),
-                    borderRadius: BorderRadius.circular(15),
+                    color: Color(0xFFFFF7F7)
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      CircleAvatar(
-                        radius: 25,
-                        backgroundColor: Color(0xFFF7F7),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: Colors.black,
-                              width: 1.5,
+                      Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 20,
+                            backgroundColor: const Color(0xFFFFF7F7),
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.black,
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: const Center(
+                                child: Icon(
+                                  Icons.person,
+                                  color: Color(0xFF480708),
+                                  size: 20,
+                                ),
+                              ),
                             ),
                           ),
-                        child: Center(
-                          child: Icon(
-                            Icons.person,
-                            color: Color(0xFF480708),
-                            size: 25,
+
+                          const SizedBox(width: 12),
+
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Greetings, ${widget.profileData['username']}!',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF480708),
+                                ),
+                              ),
+
+                              const SizedBox(height: 4),
+
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.location_on,
+                                    size: 14,
+                                    color: Color(0xFF480708),
+                                  ),
+
+                                  const SizedBox(width: 4),
+
+                                  Text(
+                                    widget.profileData['location'] ?? 'Location unavailable',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xFF480708),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                        ),
+                        ],
                       ),
-                      ),
+
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         decoration: BoxDecoration(
@@ -56,7 +102,7 @@ class dealerDashboardState extends State<dealerDashboard> {
                           border: Border.all(
                             color: Colors.black,
                             width: 1.5,
-                          )
+                          ),
                         ),
                         child: const Text(
                           'LPG Dealer',
@@ -72,7 +118,7 @@ class dealerDashboardState extends State<dealerDashboard> {
                 )
               ],
             ),
-          ) ),
+          )
     );
   }
 }

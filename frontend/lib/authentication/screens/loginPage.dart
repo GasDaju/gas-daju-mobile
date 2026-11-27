@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -104,7 +105,12 @@ class _LoginPageState extends State<LoginPage> {
         return;
       }
 
+      // final profileData = jsonDecode(profileResponse.body);
+      // final String role = profileData['role'];
+
       final profileData = jsonDecode(profileResponse.body);
+      debugPrint ('Profiile Data: $profileData');
+
       final String role = profileData['role'];
 
       // Step 4: Navigate according to the user's role.
@@ -112,7 +118,7 @@ class _LoginPageState extends State<LoginPage> {
 
       switch (role) {
         case 'DEALER':
-          destination = const dealerDashboard();
+          destination = dealerDashboard(profileData: profileData);
           break;
 
         case 'BUSINESS':
@@ -191,7 +197,7 @@ class _LoginPageState extends State<LoginPage> {
               ),
 
               const Text(
-                'gas chiyo? Dai lai sodha',
+                'ग्यास चाहियो? दाजुलाई सोध!',
                 style: TextStyle(fontSize: 14),
               ),
 

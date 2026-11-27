@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'LoginPage.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:geocoding/geocoding.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -22,6 +24,72 @@ class _RegisterPageState extends State<RegisterPage> {
 
   bool hidePassword = true;
   bool isLoading = false;
+  bool isGettingLocation = false;
+
+  Future<void> getCurrentLocation() async {
+    setState(() {
+      isGettingLocation = true;
+    });
+    try {
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+
+      if (!serviceEnabled) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please enable GPS')),
+        );
+        return;
+      }
+
+      LocationPermission permission = await Geolocator.checkPermission();
+
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Location permission denied')),
+        );
+        return;
+      }
+      Position position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+      final geocoding = Geocoding();
+      List<Placemark> placemarks =
+          await geocoding.placemarkFromCoordinates(
+        position.latitude,
+        position.longitude,
+      );
+
+      if (placemarks.isNotEmpty) {
+        Placemark place = placemarks.first;
+
+        String address = [
+          place.street,
+          place.subLocality,
+          place.locality,
+          place.administrativeArea,
+        ].where((element) => element != null).join(', ');
+
+        locationController.text = address.isNotEmpty
+            ? address
+            : '${position.latitude}, ${position.longitude}';
+      }
+    } catch (e) {
+      debugPrint('LOCATION ERROR: $e');
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Location error: $e')),
+      );
+    } finally {
+      setState(() {
+        isGettingLocation = false;
+      });
+    }
+  }
 
   final Color primaryColor = const Color(0xFFAD3636);
   final Color darkColor = const Color(0xFF480708);
@@ -172,11 +240,37 @@ class _RegisterPageState extends State<RegisterPage> {
               buildTextField('Name', nameController),
               buildTextField('Phone', phoneController),
               buildTextField('Email', emailController),
-              buildTextField('Location', locationController),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: TextField(
+                  controller: locationController,
+                  readOnly: true,
+                  enabled: !isLoading,
+                  decoration: InputDecoration(
+                    labelText: 'Location',
+                    hintText: 'Tap the location icon to get GPS location',
+                    filled: true,
+                    fillColor: Colors.white,
+                    prefixIcon: const Icon(Icons.location_on),
+                    suffixIcon: IconButton(
+                      icon: isGettingLocation
+                          ? const CircularProgressIndicator()
+                          : const Icon(Icons.my_location),
+                      onPressed: isLoading || isGettingLocation
+                          ? null
+                          : getCurrentLocation,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
 
               TextField(
                 controller: passwordController,
                 obscureText: hidePassword,
+                enabled: !isLoading,
                 decoration: InputDecoration(
                   labelText: 'Password',
                   filled: true,
@@ -250,7 +344,7 @@ class _RegisterPageState extends State<RegisterPage> {
       child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 3),
           child: ElevatedButton(
-            onPressed: (){
+            onPressed: isLoading ? null : () {
               setState(() {
                 selectedRole = role;
               });
@@ -277,6 +371,7 @@ class _RegisterPageState extends State<RegisterPage> {
       padding: const EdgeInsets.only(bottom: 16),
         child: TextField(
           controller: controller,
+          enabled: !isLoading,
           decoration: InputDecoration(
             labelText: label,
             filled: true,
