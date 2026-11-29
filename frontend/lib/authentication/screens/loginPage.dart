@@ -1,11 +1,11 @@
 import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../dealer/screens/dealerDashboard.dart';
+import '../../dealer/screens/depotSetup.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -118,7 +118,33 @@ class _LoginPageState extends State<LoginPage> {
 
       switch (role) {
         case 'DEALER':
-          destination = dealerDashboard(profileData: profileData);
+
+          final depotResponse = await http.get(
+            Uri.parse('$baseUrl/api/dealers/profile/'),
+            headers: {
+              'Authorization': 'Bearer $accessToken',
+            },
+          );
+
+          if (!mounted) return;
+
+          if (depotResponse.statusCode == 200) {
+            // Depot profile already exists
+            destination = dealerDashboard(profileData: profileData);
+          } else if (depotResponse.statusCode == 404) {
+            // Depot profile has not been created
+            destination = DepotSetup();
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Could not check depot profile (${depotResponse.statusCode})',
+                ),
+              ),
+            );
+            return;
+          }
+
           break;
 
         case 'BUSINESS':
