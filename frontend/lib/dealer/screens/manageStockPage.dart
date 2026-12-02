@@ -1,23 +1,24 @@
-
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'dealerOrderPage.dart';
 import 'dealerProfile.dart';
 
-class manageStock extends StatefulWidget {
+class manageStockPage extends StatefulWidget {
   final Map<String, dynamic> profileData;
 
-  const manageStock({
+  const manageStockPage({
     super.key,
     required this.profileData,
   });
 
   @override
-  State<manageStock> createState() => _manageStockState();
+  State<manageStockPage> createState() => _manageStockPageState();
 }
 
-class _manageStockState extends State<manageStock> {
+class _manageStockPageState extends State<manageStockPage> {
   int selectedIndex = 1;
 
   final Color primaryColor = const Color(0xFFAD3636);
@@ -46,17 +47,6 @@ class _manageStockState extends State<manageStock> {
   void dispose() {
     searchController.dispose();
     super.dispose();
-  }
-
-  // GET A VALID ACCESS TOKEN
-  Future<String?> getAccessToken() async {
-    String? accessToken = await storage.read(key: 'accessToken');
-    String? refreshToken = await storage.read(key: 'refreshToken');
-
-    if (accessToken == null) return null;
-
-    // Check/refresh token only when an API request returns 401.
-    return accessToken;
   }
 
   // REFRESH ACCESS TOKEN
@@ -195,11 +185,9 @@ class _manageStockState extends State<manageStock> {
 
     setState(() {
       filteredStockItems = stockItems.where((item) {
-        final name =
-        (item['cylinder_name'] ?? '').toString().toLowerCase();
+        final name = (item['cylinder_name'] ?? '').toString().toLowerCase();
         final brand = (item['brand'] ?? '').toString().toLowerCase();
-        final type =
-        (item['cylinder_type'] ?? '').toString().toLowerCase();
+        final type = (item['cylinder_type'] ?? '').toString().toLowerCase();
 
         return name.contains(search) ||
             brand.contains(search) ||
@@ -247,147 +235,161 @@ class _manageStockState extends State<manageStock> {
     return maximum == 0 ? 1 : maximum;
   }
 
-  // ADD STOCK
+  // ADD STOCK DIALOG
+
   Future<void> showAddStockDialog() async {
     final nameController = TextEditingController();
-    final brandController = TextEditingController();
     final quantityController = TextEditingController();
 
     String cylinderType = 'DOMESTIC';
     bool isAvailable = true;
 
-    await showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('Add New Stock'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Cylinder Name',
-                        hintText: 'e.g. 12.5kg',
-                      ),
-                    ),
-                    TextField(
-                      controller: brandController,
-                      decoration: const InputDecoration(
-                        labelText: 'Gas Brand',
-                        hintText: 'e.g. Nepal Gas',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      value: cylinderType,
-                      decoration: const InputDecoration(
-                        labelText: 'Cylinder Type',
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'DOMESTIC',
-                          child: Text('Domestic'),
+    Map<String, dynamic>? result;
+
+    try {
+      result = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (dialogContext, setDialogState) {
+              return AlertDialog(
+                title: const Text('Add New Stock'),
+                content: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight:
+                    MediaQuery.of(dialogContext).size.height * 0.60,
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextField(
+                          controller: nameController,
+                          decoration: const InputDecoration(
+                            labelText: 'Gas Brand / Cylinder Name',
+                            border: OutlineInputBorder(),
+                          ),
                         ),
-                        DropdownMenuItem(
-                          value: 'COMMERCIAL',
-                          child: Text('Commercial'),
+                        const SizedBox(height: 14),
+
+                        DropdownButtonFormField<String>(
+                          value: cylinderType,
+                          decoration: const InputDecoration(
+                            labelText: 'Cylinder Type',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'DOMESTIC',
+                              child: Text('Domestic'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'COMMERCIAL',
+                              child: Text('Commercial'),
+                            ),
+                          ],
+                          onChanged: (value) {
+                            if (value != null) {
+                              setDialogState(() {
+                                cylinderType = value;
+                              });
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 14),
+
+                        TextField(
+                          controller: quantityController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Available Quantity',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Available for customers'),
+                          value: isAvailable,
+                          activeColor: primaryColor,
+                          onChanged: (value) {
+                            setDialogState(() {
+                              isAvailable = value;
+                            });
+                          },
                         ),
                       ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setDialogState(() {
-                            cylinderType = value;
-                          });
-                        }
-                      },
                     ),
-                    TextField(
-                      controller: quantityController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Available Quantity',
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Available for customers'),
-                      value: isAvailable,
-                      activeColor: primaryColor,
-                      onChanged: (value) {
-                        setDialogState(() {
-                          isAvailable = value;
-                        });
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryColor,
-                    foregroundColor: Colors.white,
                   ),
-                  onPressed: () async {
-                    if (nameController.text.trim().isEmpty ||
-                        brandController.text.trim().isEmpty ||
-                        quantityController.text.trim().isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Please fill all fields.'),
-                        ),
-                      );
-                      return;
-                    }
-
-                    final quantity =
-                    int.tryParse(quantityController.text.trim());
-
-                    if (quantity == null || quantity < 0) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Enter a valid quantity.'),
-                        ),
-                      );
-                      return;
-                    }
-
-                    Navigator.pop(dialogContext);
-
-                    await addStock(
-                      name: nameController.text.trim(),
-                      brand: brandController.text.trim(),
-                      type: cylinderType,
-                      quantity: quantity,
-                      available: isAvailable,
-                    );
-                  },
-                  child: const Text('Save Stock'),
                 ),
-              ],
-            );
-          },
-        );
-      },
-    );
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(dialogContext);
+                    },
+                    child: const Text('Cancel'),
+                  ),
 
-    nameController.dispose();
-    brandController.dispose();
-    quantityController.dispose();
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryColor,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () {
+                      final name = nameController.text.trim();
+                      final quantity = int.tryParse(
+                        quantityController.text.trim(),
+                      );
+
+                      if (name.isEmpty ||
+                          quantity == null ||
+                          quantity < 0) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Please enter valid details.'),
+                          ),
+                        );
+                        return;
+                      }
+
+                      // Return the entered data and close the dialog.
+                      Navigator.pop(dialogContext, {
+                        'name': name,
+                        'type': cylinderType,
+                        'quantity': quantity,
+                        'available': isAvailable,
+                      });
+                    },
+                    child: const Text('Save Stock'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      // Dispose controllers after the dialog has finished closing.
+      nameController.dispose();
+      quantityController.dispose();
+    }
+
+    // Call the API only after the dialog has closed.
+    if (result != null && mounted) {
+      await addStock(
+        name: result['name'],
+        type: result['type'],
+        quantity: result['quantity'],
+        available: result['available'],
+      );
+    }
   }
 
+
+// ADD STOCK API
   Future<void> addStock({
     required String name,
-    required String brand,
     required String type,
     required int quantity,
     required bool available,
@@ -398,175 +400,200 @@ class _manageStockState extends State<manageStock> {
         endpoint: '/api/inventory/',
         body: {
           'cylinder_name': name,
-          'brand': brand,
+          'brand': name,
           'cylinder_type': type,
           'available_quantity': quantity,
           'is_available': available,
         },
       );
 
-      if (response.statusCode == 201) {
-        await fetchInventory();
+      // Check whether Django successfully created the stock.
+      if (response.statusCode == 200 ||
+          response.statusCode == 201) {
 
         if (!mounted) return;
 
+        // Show success immediately after the save succeeds.
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Stock added successfully!')),
+          const SnackBar(
+            content: Text('Stock added successfully!'),
+          ),
         );
+
+        // Refresh the inventory separately.
+        await fetchInventory();
+
       } else {
-        throw Exception(response.body);
+        throw Exception(
+          'Server error (${response.statusCode}): ${response.body}',
+        );
       }
     } catch (e) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not add stock: $e')),
+        SnackBar(
+          content: Text('Could not add stock: $e'),
+        ),
       );
     }
   }
 
-  // EDIT STOCK
+
+  // EDIT STOCK DIALOG
   Future<void> showEditStockDialog(
       Map<String, dynamic> item,
       ) async {
-    final nameController = TextEditingController(
-      text: (item['cylinder_name'] ?? '').toString(),
-    );
-    final brandController = TextEditingController(
-      text: (item['brand'] ?? '').toString(),
-    );
+    final existingName =
+    (item['cylinder_name'] ?? item['brand'] ?? '').toString();
+
+    final nameController = TextEditingController(text: existingName);
+
     final quantityController = TextEditingController(
       text: (item['available_quantity'] ?? 0).toString(),
     );
 
     String cylinderType =
     (item['cylinder_type'] ?? 'DOMESTIC').toString();
+
     bool isAvailable = item['is_available'] == true;
 
-    await showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              title: const Text('Edit Stock'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: nameController,
-                      decoration: const InputDecoration(
-                        labelText: 'Cylinder Name',
-                      ),
-                    ),
-                    TextField(
-                      controller: brandController,
-                      decoration: const InputDecoration(
-                        labelText: 'Brand',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<String>(
-                      value: cylinderType,
-                      decoration: const InputDecoration(
-                        labelText: 'Cylinder Type',
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'DOMESTIC',
-                          child: Text('Domestic'),
+    try {
+      await showDialog(
+        context: context,
+        builder: (dialogContext) {
+          return StatefulBuilder(
+            builder: (context, setDialogState) {
+              return AlertDialog(
+                title: const Text('Edit Stock'),
+                content: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(context).size.height * 0.60,
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextField(
+                          controller: nameController,
+                          decoration: const InputDecoration(
+                            labelText: 'Gas Brand / Cylinder Name',
+                            border: OutlineInputBorder(),
+                          ),
                         ),
-                        DropdownMenuItem(
-                          value: 'COMMERCIAL',
-                          child: Text('Commercial'),
+
+                        const SizedBox(height: 14),
+
+                        DropdownButtonFormField<String>(
+                          value: cylinderType,
+                          decoration: const InputDecoration(
+                            labelText: 'Cylinder Type',
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'DOMESTIC',
+                              child: Text('Domestic'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'COMMERCIAL',
+                              child: Text('Commercial'),
+                            ),
+                          ],
+                          onChanged: (value) {
+                            if (value != null) {
+                              setDialogState(() {
+                                cylinderType = value;
+                              });
+                            }
+                          },
+                        ),
+
+                        const SizedBox(height: 14),
+
+                        TextField(
+                          controller: quantityController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Available Quantity',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+
+                        const SizedBox(height: 10),
+
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Available for customers'),
+                          value: isAvailable,
+                          activeColor: primaryColor,
+                          onChanged: (value) {
+                            setDialogState(() {
+                              isAvailable = value;
+                            });
+                          },
                         ),
                       ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setDialogState(() {
-                            cylinderType = value;
-                          });
-                        }
-                      },
                     ),
-                    TextField(
-                      controller: quantityController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Quantity',
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Available for customers'),
-                      value: isAvailable,
-                      activeColor: primaryColor,
-                      onChanged: (value) {
-                        setDialogState(() {
-                          isAvailable = value;
-                        });
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext),
-                  child: const Text('Cancel'),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primaryColor,
-                    foregroundColor: Colors.white,
                   ),
-                  onPressed: () async {
-                    final quantity =
-                    int.tryParse(quantityController.text.trim());
-
-                    if (nameController.text.trim().isEmpty ||
-                        brandController.text.trim().isEmpty ||
-                        quantity == null ||
-                        quantity < 0) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Please enter valid details.'),
-                        ),
-                      );
-                      return;
-                    }
-
-                    Navigator.pop(dialogContext);
-
-                    await updateStock(
-                      id: item['id'],
-                      name: nameController.text.trim(),
-                      brand: brandController.text.trim(),
-                      type: cylinderType,
-                      quantity: quantity,
-                      available: isAvailable,
-                    );
-                  },
-                  child: const Text('Save Changes'),
                 ),
-              ],
-            );
-          },
-        );
-      },
-    );
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('Cancel'),
+                  ),
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primaryColor,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () async {
+                      final name = nameController.text.trim();
+                      final quantity =
+                      int.tryParse(quantityController.text.trim());
 
-    nameController.dispose();
-    brandController.dispose();
-    quantityController.dispose();
+                      if (name.isEmpty ||
+                          quantity == null ||
+                          quantity < 0) {
+                        ScaffoldMessenger.of(this.context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Please enter valid details.'),
+                          ),
+                        );
+                        return;
+                      }
+
+                      final selectedType = cylinderType;
+                      final selectedAvailability = isAvailable;
+
+                      Navigator.pop(dialogContext);
+
+                      await updateStock(
+                        id: item['id'],
+                        name: name,
+                        type: selectedType,
+                        quantity: quantity,
+                        available: selectedAvailability,
+                      );
+                    },
+                    child: const Text('Save Changes'),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      );
+    } finally {
+      nameController.dispose();
+      quantityController.dispose();
+    }
   }
 
+  // UPDATE STOCK API
   Future<void> updateStock({
     required dynamic id,
     required String name,
-    required String brand,
     required String type,
     required int quantity,
     required bool available,
@@ -577,7 +604,7 @@ class _manageStockState extends State<manageStock> {
         endpoint: '/api/inventory/$id/',
         body: {
           'cylinder_name': name,
-          'brand': brand,
+          'brand': name,
           'cylinder_type': type,
           'available_quantity': quantity,
           'is_available': available,
@@ -604,81 +631,39 @@ class _manageStockState extends State<manageStock> {
     }
   }
 
-  // RESTOCK
+  // RESTOCK DIALOG
   Future<void> showRestockDialog(
       Map<String, dynamic> item,
       ) async {
-    final quantityController = TextEditingController();
+    final current =
+    ((item['available_quantity'] ?? 0) as num).toInt();
 
-    await showDialog(
+    final name =
+    (item['cylinder_name'] ?? item['brand'] ?? '').toString();
+
+    final type =
+    (item['cylinder_type'] ?? 'DOMESTIC').toString();
+
+    await showDialog<void>(
       context: context,
+      barrierDismissible: true,
       builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Restock Cylinder'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Current quantity: ${item['available_quantity'] ?? 0}',
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: quantityController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Quantity to add',
-                  hintText: 'Enter additional cylinders',
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: primaryColor,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () async {
-                final amount =
-                int.tryParse(quantityController.text.trim());
-
-                if (amount == null || amount <= 0) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Enter a quantity greater than 0.'),
-                    ),
-                  );
-                  return;
-                }
-
-                final current =
-                ((item['available_quantity'] ?? 0) as num).toInt();
-
-                final newQuantity = current + amount;
-
-                Navigator.pop(dialogContext);
-
-                await updateStock(
-                  id: item['id'],
-                  name: (item['cylinder_name'] ?? '').toString(),
-                  brand: (item['brand'] ?? '').toString(),
-                  type: (item['cylinder_type'] ?? 'DOMESTIC').toString(),
-                  quantity: newQuantity,
-                  available: true,
-                );
-              },
-              child: const Text('Add Quantity'),
-            ),
-          ],
+        return _RestockDialog(
+          itemName: name,
+          currentQuantity: current,
+          primaryColor: primaryColor,
+          onAdd: (amount) async {
+            await updateStock(
+              id: item['id'],
+              name: name,
+              type: type,
+              quantity: current + amount,
+              available: true,
+            );
+          },
         );
       },
     );
-
-    quantityController.dispose();
   }
 
   // DELETE STOCK
@@ -690,7 +675,7 @@ class _manageStockState extends State<manageStock> {
           title: const Text('Delete Stock'),
           content: Text(
             'Are you sure you want to delete '
-                '${item['cylinder_name'] ?? 'this stock item'}?',
+                '${item['cylinder_name'] ?? item['brand'] ?? 'this stock item'}?',
           ),
           actions: [
             TextButton(
@@ -744,7 +729,7 @@ class _manageStockState extends State<manageStock> {
     Navigator.popUntil(context, (route) => route.isFirst);
   }
 
-  // UI
+  // MAIN UI
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -764,7 +749,6 @@ class _manageStockState extends State<manageStock> {
               ),
               child: Row(
                 children: [
-                  // BACK TO HOME
                   GestureDetector(
                     onTap: goHome,
                     child: Container(
@@ -772,9 +756,7 @@ class _manageStockState extends State<manageStock> {
                       height: 34,
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        border: Border.all(
-                          color: primaryColor,
-                        ),
+                        border: Border.all(color: primaryColor),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Icon(
@@ -916,9 +898,8 @@ class _manageStockState extends State<manageStock> {
                                 ),
                                 enabledBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(15),
-                                  borderSide: const BorderSide(
-                                    color: Colors.black,
-                                  ),
+                                  borderSide:
+                                  const BorderSide(color: Colors.black),
                                 ),
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(15),
@@ -1117,14 +1098,14 @@ class _manageStockState extends State<manageStock> {
                     if (!isLoading && errorMessage == null)
                       ...filteredStockItems.map((item) {
                         final quantity =
-                        ((item['available_quantity'] ?? 0) as num).toInt();
+                        ((item['available_quantity'] ?? 0) as num)
+                            .toInt();
 
                         final name =
-                        (item['cylinder_name'] ?? 'Unnamed Cylinder')
+                        (item['cylinder_name'] ??
+                            item['brand'] ??
+                            'Unnamed Cylinder')
                             .toString();
-
-                        final brand =
-                        (item['brand'] ?? 'Unknown Brand').toString();
 
                         final type =
                         (item['cylinder_type'] ?? 'Unknown Type')
@@ -1142,7 +1123,6 @@ class _manageStockState extends State<manageStock> {
                         return _stockItemCard(
                           item: item,
                           name: name,
-                          brand: brand,
                           type: type,
                           quantity: quantity,
                           status: status,
@@ -1174,9 +1154,10 @@ class _manageStockState extends State<manageStock> {
                 selectedIndex = 1;
               });
             } else if (index == 2) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Order page will be connected next.'),
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const DealerOrderPage(),
                 ),
               );
             } else if (index == 3) {
@@ -1267,7 +1248,6 @@ class _manageStockState extends State<manageStock> {
   Widget _stockItemCard({
     required Map<String, dynamic> item,
     required String name,
-    required String brand,
     required String type,
     required int quantity,
     required String status,
@@ -1301,14 +1281,6 @@ class _manageStockState extends State<manageStock> {
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
                         color: Colors.black,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      brand,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.grey.shade600,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1471,6 +1443,119 @@ class _manageStockState extends State<manageStock> {
           ],
         ),
       ),
+    );
+  }
+}
+// RESTOCK DIALOG WIDGET
+class _RestockDialog extends StatefulWidget {
+  final String itemName;
+  final int currentQuantity;
+  final Color primaryColor;
+  final Future<void> Function(int amount) onAdd;
+
+  const _RestockDialog({
+    required this.itemName,
+    required this.currentQuantity,
+    required this.primaryColor,
+    required this.onAdd,
+  });
+
+  @override
+  State<_RestockDialog> createState() => _RestockDialogState();
+}
+
+class _RestockDialogState extends State<_RestockDialog> {
+  final TextEditingController quantityController =
+  TextEditingController();
+
+  bool isSubmitting = false;
+
+  @override
+  void dispose() {
+    quantityController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Restock Cylinder'),
+      content: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.50,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Cylinder: ${widget.itemName}'),
+              const SizedBox(height: 8),
+              Text('Current quantity: ${widget.currentQuantity}'),
+              const SizedBox(height: 16),
+              TextField(
+                controller: quantityController,
+                keyboardType: TextInputType.number,
+                enabled: !isSubmitting,
+                decoration: const InputDecoration(
+                  labelText: 'Quantity to add',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: isSubmitting
+              ? null
+              : () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: widget.primaryColor,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: isSubmitting
+              ? null
+              : () async {
+            final amount = int.tryParse(
+              quantityController.text.trim(),
+            );
+
+            if (amount == null || amount <= 0) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Enter a quantity greater than 0.',
+                  ),
+                ),
+              );
+              return;
+            }
+
+            setState(() {
+              isSubmitting = true;
+            });
+
+            Navigator.of(context).pop();
+
+            await widget.onAdd(amount);
+          },
+          child: isSubmitting
+              ? const SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: Colors.white,
+            ),
+          )
+              : const Text('Add Quantity'),
+        ),
+      ],
     );
   }
 }

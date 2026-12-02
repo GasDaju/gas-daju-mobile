@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'dealerProfile.dart';
 import 'manageStockPage.dart';
+import 'dealerOrderPage.dart';
 
 class dealerDashboard extends StatefulWidget {
   final Map<String, dynamic> profileData;
@@ -18,9 +19,18 @@ class dealerDashboard extends StatefulWidget {
 class dealerDashboardState extends State<dealerDashboard> {
   int selectedIndex = 0;
 
+  void openDealerOrders() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const DealerOrderPage(),
+      ),
+    );
+  }
   final Color primaryColor = const Color(0xFFAD3636);
   final Color darkColor = const Color(0xFF480708);
   final Color backgroundColor = const Color(0xFFF5F0F0);
+
 
   @override
   Widget build(BuildContext context) {
@@ -459,11 +469,13 @@ class dealerDashboardState extends State<dealerDashboard> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => manageStock(
+                  builder: (context) => manageStockPage(
                     profileData: widget.profileData,
                   ),
                 ),
               );
+            } else if (index == 2) {
+              openDealerOrders();
             } else if (index == 3) {
               Navigator.push(
                 context,
