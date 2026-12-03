@@ -1,8 +1,11 @@
+
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
 import 'dealerOrderPage.dart';
 import 'dealerProfile.dart';
 
@@ -35,12 +38,60 @@ class _manageStockPageState extends State<manageStockPage> {
   bool isLoading = true;
   String? errorMessage;
 
+  File? headerLocalImage;
+  String? headerProfileImageUrl;
+
   final TextEditingController searchController = TextEditingController();
+
+  String get _userIdentifier {
+    final username = widget.profileData['username']?.toString() ?? '';
+    final id = widget.profileData['id']?.toString() ?? '';
+    return id.isNotEmpty ? id : (username.isNotEmpty ? username : 'default_dealer');
+  }
+
+  String get _localImageKey => 'saved_profile_image_path_$_userIdentifier';
+  String get _remoteImageKey => 'saved_profile_image_url_$_userIdentifier';
 
   @override
   void initState() {
     super.initState();
+    _loadHeaderProfileImage();
     fetchInventory();
+  }
+
+  Future<void> _loadHeaderProfileImage() async {
+    try {
+      final savedPath = await storage.read(key: _localImageKey);
+      final savedUrl = await storage.read(key: _remoteImageKey);
+
+      if (!mounted) return;
+
+      setState(() {
+        if (savedPath != null && savedPath.isNotEmpty && File(savedPath).existsSync()) {
+          headerLocalImage = File(savedPath);
+        } else {
+          headerLocalImage = null;
+        }
+        if (savedUrl != null && savedUrl.isNotEmpty) {
+          headerProfileImageUrl = savedUrl;
+        }
+      });
+    } catch (e) {
+      debugPrint('Error loading header profile image: $e');
+    }
+  }
+
+  void openProfile() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => dealerProfile(
+          profileData: widget.profileData,
+        ),
+      ),
+    ).then((_) {
+      _loadHeaderProfileImage();
+    });
   }
 
   @override
@@ -161,7 +212,27 @@ class _manageStockPageState extends State<manageStockPage> {
 
         setState(() {
           stockItems = loadedItems;
-          filteredStockItems = loadedItems;
+
+          final search = searchController.text.toLowerCase();
+
+          filteredStockItems = loadedItems.where((item) {
+            final name = (item['cylinder_name'] ?? '')
+                .toString()
+                .toLowerCase();
+
+            final brand = (item['brand'] ?? '')
+                .toString()
+                .toLowerCase();
+
+            final type = (item['cylinder_type'] ?? '')
+                .toString()
+                .toLowerCase();
+
+            return name.contains(search) ||
+                brand.contains(search) ||
+                type.contains(search);
+          }).toList();
+
           isLoading = false;
         });
       } else {
@@ -185,9 +256,17 @@ class _manageStockPageState extends State<manageStockPage> {
 
     setState(() {
       filteredStockItems = stockItems.where((item) {
-        final name = (item['cylinder_name'] ?? '').toString().toLowerCase();
-        final brand = (item['brand'] ?? '').toString().toLowerCase();
-        final type = (item['cylinder_type'] ?? '').toString().toLowerCase();
+        final name = (item['cylinder_name'] ?? '')
+            .toString()
+            .toLowerCase();
+
+        final brand = (item['brand'] ?? '')
+            .toString()
+            .toLowerCase();
+
+        final type = (item['cylinder_type'] ?? '')
+            .toString()
+            .toLowerCase();
 
         return name.contains(search) ||
             brand.contains(search) ||
@@ -236,162 +315,31 @@ class _manageStockPageState extends State<manageStockPage> {
   }
 
   // ADD STOCK DIALOG
-
   Future<void> showAddStockDialog() async {
-    final nameController = TextEditingController();
-    final quantityController = TextEditingController();
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) {
+        return AddStockDialog(primaryColor: primaryColor);
+      },
+    );
 
-    String cylinderType = 'DOMESTIC';
-    bool isAvailable = true;
+    if (result == null || !mounted) return;
 
-    Map<String, dynamic>? result;
-
-    try {
-      result = await showDialog<Map<String, dynamic>>(
-        context: context,
-        builder: (dialogContext) {
-          return StatefulBuilder(
-            builder: (dialogContext, setDialogState) {
-              return AlertDialog(
-                title: const Text('Add New Stock'),
-                content: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight:
-                    MediaQuery.of(dialogContext).size.height * 0.60,
-                  ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TextField(
-                          controller: nameController,
-                          decoration: const InputDecoration(
-                            labelText: 'Gas Brand / Cylinder Name',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-
-                        DropdownButtonFormField<String>(
-                          value: cylinderType,
-                          decoration: const InputDecoration(
-                            labelText: 'Cylinder Type',
-                            border: OutlineInputBorder(),
-                          ),
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'DOMESTIC',
-                              child: Text('Domestic'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'COMMERCIAL',
-                              child: Text('Commercial'),
-                            ),
-                          ],
-                          onChanged: (value) {
-                            if (value != null) {
-                              setDialogState(() {
-                                cylinderType = value;
-                              });
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 14),
-
-                        TextField(
-                          controller: quantityController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Available Quantity',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Available for customers'),
-                          value: isAvailable,
-                          activeColor: primaryColor,
-                          onChanged: (value) {
-                            setDialogState(() {
-                              isAvailable = value;
-                            });
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () {
-                      Navigator.pop(dialogContext);
-                    },
-                    child: const Text('Cancel'),
-                  ),
-
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryColor,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () {
-                      final name = nameController.text.trim();
-                      final quantity = int.tryParse(
-                        quantityController.text.trim(),
-                      );
-
-                      if (name.isEmpty ||
-                          quantity == null ||
-                          quantity < 0) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Please enter valid details.'),
-                          ),
-                        );
-                        return;
-                      }
-
-                      // Return the entered data and close the dialog.
-                      Navigator.pop(dialogContext, {
-                        'name': name,
-                        'type': cylinderType,
-                        'quantity': quantity,
-                        'available': isAvailable,
-                      });
-                    },
-                    child: const Text('Save Stock'),
-                  ),
-                ],
-              );
-            },
-          );
-        },
-      );
-    } finally {
-      // Dispose controllers after the dialog has finished closing.
-      nameController.dispose();
-      quantityController.dispose();
-    }
-
-    // Call the API only after the dialog has closed.
-    if (result != null && mounted) {
-      await addStock(
-        name: result['name'],
-        type: result['type'],
-        quantity: result['quantity'],
-        available: result['available'],
-      );
-    }
+    await addStock(
+      name: result['name'],
+      type: result['type'],
+      quantity: result['quantity'],
+      price: result['price'],
+      available: result['available'],
+    );
   }
 
-
-// ADD STOCK API
+  // ADD STOCK API
   Future<void> addStock({
     required String name,
     required String type,
     required int quantity,
+    required double price,
     required bool available,
   }) async {
     try {
@@ -403,26 +351,22 @@ class _manageStockPageState extends State<manageStockPage> {
           'brand': name,
           'cylinder_type': type,
           'available_quantity': quantity,
+          'price': price,
           'is_available': available,
         },
       );
 
-      // Check whether Django successfully created the stock.
       if (response.statusCode == 200 ||
           response.statusCode == 201) {
-
         if (!mounted) return;
 
-        // Show success immediately after the save succeeds.
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Stock added successfully!'),
           ),
         );
 
-        // Refresh the inventory separately.
         await fetchInventory();
-
       } else {
         throw Exception(
           'Server error (${response.statusCode}): ${response.body}',
@@ -432,162 +376,33 @@ class _manageStockPageState extends State<manageStockPage> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not add stock: $e'),
-        ),
+        SnackBar(content: Text('Could not add stock: $e')),
       );
     }
   }
 
-
   // EDIT STOCK DIALOG
-  Future<void> showEditStockDialog(
-      Map<String, dynamic> item,
-      ) async {
-    final existingName =
-    (item['cylinder_name'] ?? item['brand'] ?? '').toString();
-
-    final nameController = TextEditingController(text: existingName);
-
-    final quantityController = TextEditingController(
-      text: (item['available_quantity'] ?? 0).toString(),
+  Future<void> showEditStockDialog(Map<String, dynamic> item) async {
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) {
+        return EditStockDialog(
+          item: item,
+          primaryColor: primaryColor,
+        );
+      },
     );
 
-    String cylinderType =
-    (item['cylinder_type'] ?? 'DOMESTIC').toString();
+    if (result == null || !mounted) return;
 
-    bool isAvailable = item['is_available'] == true;
-
-    try {
-      await showDialog(
-        context: context,
-        builder: (dialogContext) {
-          return StatefulBuilder(
-            builder: (context, setDialogState) {
-              return AlertDialog(
-                title: const Text('Edit Stock'),
-                content: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(context).size.height * 0.60,
-                  ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TextField(
-                          controller: nameController,
-                          decoration: const InputDecoration(
-                            labelText: 'Gas Brand / Cylinder Name',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-
-                        const SizedBox(height: 14),
-
-                        DropdownButtonFormField<String>(
-                          value: cylinderType,
-                          decoration: const InputDecoration(
-                            labelText: 'Cylinder Type',
-                            border: OutlineInputBorder(),
-                          ),
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'DOMESTIC',
-                              child: Text('Domestic'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'COMMERCIAL',
-                              child: Text('Commercial'),
-                            ),
-                          ],
-                          onChanged: (value) {
-                            if (value != null) {
-                              setDialogState(() {
-                                cylinderType = value;
-                              });
-                            }
-                          },
-                        ),
-
-                        const SizedBox(height: 14),
-
-                        TextField(
-                          controller: quantityController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'Available Quantity',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-
-                        const SizedBox(height: 10),
-
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Available for customers'),
-                          value: isAvailable,
-                          activeColor: primaryColor,
-                          onChanged: (value) {
-                            setDialogState(() {
-                              isAvailable = value;
-                            });
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext),
-                    child: const Text('Cancel'),
-                  ),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryColor,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () async {
-                      final name = nameController.text.trim();
-                      final quantity =
-                      int.tryParse(quantityController.text.trim());
-
-                      if (name.isEmpty ||
-                          quantity == null ||
-                          quantity < 0) {
-                        ScaffoldMessenger.of(this.context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Please enter valid details.'),
-                          ),
-                        );
-                        return;
-                      }
-
-                      final selectedType = cylinderType;
-                      final selectedAvailability = isAvailable;
-
-                      Navigator.pop(dialogContext);
-
-                      await updateStock(
-                        id: item['id'],
-                        name: name,
-                        type: selectedType,
-                        quantity: quantity,
-                        available: selectedAvailability,
-                      );
-                    },
-                    child: const Text('Save Changes'),
-                  ),
-                ],
-              );
-            },
-          );
-        },
-      );
-    } finally {
-      nameController.dispose();
-      quantityController.dispose();
-    }
+    await updateStock(
+      id: item['id'],
+      name: result['name'],
+      type: result['type'],
+      quantity: result['quantity'],
+      price: result['price'],
+      available: result['available'],
+    );
   }
 
   // UPDATE STOCK API
@@ -596,6 +411,7 @@ class _manageStockPageState extends State<manageStockPage> {
     required String name,
     required String type,
     required int quantity,
+    required double price,
     required bool available,
   }) async {
     try {
@@ -607,6 +423,7 @@ class _manageStockPageState extends State<manageStockPage> {
           'brand': name,
           'cylinder_type': type,
           'available_quantity': quantity,
+          'price': price,
           'is_available': available,
         },
       );
@@ -617,10 +434,14 @@ class _manageStockPageState extends State<manageStockPage> {
         if (!mounted) return;
 
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Stock updated successfully!')),
+          const SnackBar(
+            content: Text('Stock updated successfully!'),
+          ),
         );
       } else {
-        throw Exception(response.body);
+        throw Exception(
+          'Server error (${response.statusCode}): ${response.body}',
+        );
       }
     } catch (e) {
       if (!mounted) return;
@@ -632,9 +453,7 @@ class _manageStockPageState extends State<manageStockPage> {
   }
 
   // RESTOCK DIALOG
-  Future<void> showRestockDialog(
-      Map<String, dynamic> item,
-      ) async {
+  Future<void> showRestockDialog(Map<String, dynamic> item) async {
     final current =
     ((item['available_quantity'] ?? 0) as num).toInt();
 
@@ -643,6 +462,11 @@ class _manageStockPageState extends State<manageStockPage> {
 
     final type =
     (item['cylinder_type'] ?? 'DOMESTIC').toString();
+
+    final price = double.tryParse(
+      (item['price'] ?? 0).toString(),
+    ) ??
+        0.0;
 
     await showDialog<void>(
       context: context,
@@ -658,6 +482,7 @@ class _manageStockPageState extends State<manageStockPage> {
               name: name,
               type: type,
               quantity: current + amount,
+              price: price,
               available: true,
             );
           },
@@ -766,34 +591,56 @@ class _manageStockPageState extends State<manageStockPage> {
                       ),
                     ),
                   ),
-
                   const SizedBox(width: 12),
+                  GestureDetector(
+                    onTap: openProfile,
+                    child: Builder(
+                      builder: (context) {
+                        ImageProvider? imageProvider;
+                        if (headerLocalImage != null && headerLocalImage!.existsSync()) {
+                          imageProvider = FileImage(headerLocalImage!);
+                        } else if (headerProfileImageUrl != null && headerProfileImageUrl!.isNotEmpty) {
+                          String url = headerProfileImageUrl!;
+                          if (!url.startsWith('http://') && !url.startsWith('https://')) {
+                            url = url.startsWith('/') ? '$baseUrl$url' : '$baseUrl/$url';
+                          }
+                          imageProvider = NetworkImage(url);
+                        }
 
-                  CircleAvatar(
-                    radius: 20,
-                    backgroundColor: const Color(0xFFFFF7F7),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: Colors.black,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: const Center(
-                        child: Icon(
-                          Icons.person,
-                          color: Color(0xFF480708),
-                          size: 20,
-                        ),
-                      ),
+                        return CircleAvatar(
+                          radius: 20,
+                          backgroundColor: const Color(0xFFFFF7F7),
+                          backgroundImage: imageProvider,
+                          onBackgroundImageError: imageProvider != null
+                              ? (exception, stackTrace) {
+                                  debugPrint('Header image error: $exception');
+                                }
+                              : null,
+                          child: imageProvider == null
+                              ? Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: Colors.black,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: const Center(
+                                    child: Icon(
+                                      Icons.person,
+                                      color: Color(0xFF480708),
+                                      size: 20,
+                                    ),
+                                  ),
+                                )
+                              : null,
+                        );
+                      },
                     ),
                   ),
-
                   const SizedBox(width: 10),
-
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -834,9 +681,7 @@ class _manageStockPageState extends State<manageStockPage> {
                       ],
                     ),
                   ),
-
                   const SizedBox(width: 8),
-
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
@@ -954,9 +799,7 @@ class _manageStockPageState extends State<manageStockPage> {
                         ),
                       ],
                     ),
-
                     const SizedBox(height: 12),
-
                     Row(
                       children: [
                         Expanded(
@@ -1101,8 +944,7 @@ class _manageStockPageState extends State<manageStockPage> {
                         ((item['available_quantity'] ?? 0) as num)
                             .toInt();
 
-                        final name =
-                        (item['cylinder_name'] ??
+                        final name = (item['cylinder_name'] ??
                             item['brand'] ??
                             'Unnamed Cylinder')
                             .toString();
@@ -1110,6 +952,11 @@ class _manageStockPageState extends State<manageStockPage> {
                         final type =
                         (item['cylinder_type'] ?? 'Unknown Type')
                             .toString();
+
+                        final price = double.tryParse(
+                          (item['price'] ?? 0).toString(),
+                        ) ??
+                            0.0;
 
                         final isAvailable =
                             item['is_available'] == true && quantity > 0;
@@ -1125,6 +972,7 @@ class _manageStockPageState extends State<manageStockPage> {
                           name: name,
                           type: type,
                           quantity: quantity,
+                          price: price,
                           status: status,
                           isAvailable: isAvailable,
                         );
@@ -1157,18 +1005,13 @@ class _manageStockPageState extends State<manageStockPage> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => const DealerOrderPage(),
-                ),
-              );
-            } else if (index == 3) {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => dealerProfile(
+                  builder: (context) => DealerOrderPage(
                     profileData: widget.profileData,
                   ),
                 ),
               );
+            } else if (index == 3) {
+              openProfile();
             }
           },
           backgroundColor: const Color(0xFFFFF7F7),
@@ -1250,6 +1093,7 @@ class _manageStockPageState extends State<manageStockPage> {
     required String name,
     required String type,
     required int quantity,
+    required double price,
     required String status,
     required bool isAvailable,
   }) {
@@ -1328,6 +1172,18 @@ class _manageStockPageState extends State<manageStockPage> {
                 ),
               ),
             ],
+          ),
+
+          const SizedBox(height: 10),
+
+          // PRICE DISPLAY - ONLY ONE RUPEE SYMBOL
+          Text(
+            'रु. ${price.toStringAsFixed(2)} per cylinder',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              color: primaryColor,
+            ),
           ),
 
           const SizedBox(height: 10),
@@ -1446,7 +1302,167 @@ class _manageStockPageState extends State<manageStockPage> {
     );
   }
 }
-// RESTOCK DIALOG WIDGET
+
+// ADD STOCK DIALOG
+class AddStockDialog extends StatefulWidget {
+  final Color primaryColor;
+
+  const AddStockDialog({
+    super.key,
+    required this.primaryColor,
+  });
+
+  @override
+  State<AddStockDialog> createState() => _AddStockDialogState();
+}
+
+class _AddStockDialogState extends State<AddStockDialog> {
+  final TextEditingController nameController = TextEditingController();
+  final TextEditingController quantityController = TextEditingController();
+  final TextEditingController priceController = TextEditingController();
+
+  String cylinderType = 'DOMESTIC';
+  bool isAvailable = true;
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    quantityController.dispose();
+    priceController.dispose();
+    super.dispose();
+  }
+
+  void saveStock() {
+    final name = nameController.text.trim();
+    final quantity = int.tryParse(quantityController.text.trim());
+    final price = double.tryParse(priceController.text.trim());
+
+    if (name.isEmpty ||
+        quantity == null ||
+        quantity < 0 ||
+        price == null ||
+        price < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter valid stock details and price.'),
+        ),
+      );
+      return;
+    }
+
+    Navigator.pop(context, {
+      'name': name,
+      'type': cylinderType,
+      'quantity': quantity,
+      'price': price,
+      'available': isAvailable,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add New Stock'),
+      content: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.65,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(
+                  labelText: 'Gas Brand / Cylinder Name',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              DropdownButtonFormField<String>(
+                value: cylinderType,
+                decoration: const InputDecoration(
+                  labelText: 'Cylinder Type',
+                  border: OutlineInputBorder(),
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'DOMESTIC',
+                    child: Text('Domestic'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'COMMERCIAL',
+                    child: Text('Commercial'),
+                  ),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() {
+                      cylinderType = value;
+                    });
+                  }
+                },
+              ),
+              const SizedBox(height: 14),
+
+              TextField(
+                controller: quantityController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Available Quantity',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              TextField(
+                controller: priceController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Price per Cylinder (NPR)',
+                  prefixText: 'रु. ',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 10),
+
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Available for customers'),
+                value: isAvailable,
+                activeColor: widget.primaryColor,
+                onChanged: (value) {
+                  setState(() {
+                    isAvailable = value;
+                  });
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: widget.primaryColor,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: saveStock,
+          child: const Text('Save Stock'),
+        ),
+      ],
+    );
+  }
+}
+
+// RESTOCK DIALOG
 class _RestockDialog extends StatefulWidget {
   final String itemName;
   final int currentQuantity;
@@ -1554,6 +1570,192 @@ class _RestockDialogState extends State<_RestockDialog> {
             ),
           )
               : const Text('Add Quantity'),
+        ),
+      ],
+    );
+  }
+}
+
+// EDIT STOCK DIALOG
+class EditStockDialog extends StatefulWidget {
+  final Map<String, dynamic> item;
+  final Color primaryColor;
+
+  const EditStockDialog({
+    super.key,
+    required this.item,
+    required this.primaryColor,
+  });
+
+  @override
+  State<EditStockDialog> createState() => _EditStockDialogState();
+}
+
+class _EditStockDialogState extends State<EditStockDialog> {
+  late TextEditingController nameController;
+  late TextEditingController quantityController;
+  late TextEditingController priceController;
+
+  late String cylinderType;
+  late bool isAvailable;
+
+  @override
+  void initState() {
+    super.initState();
+
+    nameController = TextEditingController(
+      text: (widget.item['cylinder_name'] ??
+          widget.item['brand'] ??
+          '')
+          .toString(),
+    );
+
+    quantityController = TextEditingController(
+      text: (widget.item['available_quantity'] ?? 0).toString(),
+    );
+
+    priceController = TextEditingController(
+      text: (widget.item['price'] ?? 0).toString(),
+    );
+
+    cylinderType =
+        (widget.item['cylinder_type'] ?? 'DOMESTIC').toString();
+
+    if (cylinderType != 'DOMESTIC' &&
+        cylinderType != 'COMMERCIAL') {
+      cylinderType = 'DOMESTIC';
+    }
+
+    isAvailable = widget.item['is_available'] == true;
+  }
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    quantityController.dispose();
+    priceController.dispose();
+    super.dispose();
+  }
+
+  void saveChanges() {
+    final name = nameController.text.trim();
+    final quantity = int.tryParse(quantityController.text.trim());
+    final price = double.tryParse(priceController.text.trim());
+
+    if (name.isEmpty ||
+        quantity == null ||
+        quantity < 0 ||
+        price == null ||
+        price < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter valid stock details and price.'),
+        ),
+      );
+      return;
+    }
+
+    Navigator.pop(context, {
+      'name': name,
+      'type': cylinderType,
+      'quantity': quantity,
+      'price': price,
+      'available': isAvailable,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Edit Stock'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              decoration: const InputDecoration(
+                labelText: 'Gas Brand / Cylinder Name',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            DropdownButtonFormField<String>(
+              value: cylinderType,
+              decoration: const InputDecoration(
+                labelText: 'Cylinder Type',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(
+                  value: 'DOMESTIC',
+                  child: Text('Domestic'),
+                ),
+                DropdownMenuItem(
+                  value: 'COMMERCIAL',
+                  child: Text('Commercial'),
+                ),
+              ],
+              onChanged: (value) {
+                if (value != null) {
+                  setState(() {
+                    cylinderType = value;
+                  });
+                }
+              },
+            ),
+            const SizedBox(height: 14),
+
+            TextField(
+              controller: quantityController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Available Quantity',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            TextField(
+              controller: priceController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Price per Cylinder (NPR)',
+                prefixText: 'रु. ',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Available for customers'),
+              value: isAvailable,
+              activeColor: widget.primaryColor,
+              onChanged: (value) {
+                setState(() {
+                  isAvailable = value;
+                });
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: widget.primaryColor,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: saveChanges,
+          child: const Text('Save Changes'),
         ),
       ],
     );

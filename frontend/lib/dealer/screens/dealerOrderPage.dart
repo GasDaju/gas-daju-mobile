@@ -1,11 +1,21 @@
+
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import 'dealerProfile.dart';
+import 'manageStockPage.dart';
+
 class DealerOrderPage extends StatefulWidget {
-  const DealerOrderPage({super.key});
+  final Map<String, dynamic> profileData;
+
+  const DealerOrderPage({
+    super.key,
+    required this.profileData,
+  });
 
   @override
   State<DealerOrderPage> createState() => _DealerOrderPageState();
@@ -14,8 +24,7 @@ class DealerOrderPage extends StatefulWidget {
 class _DealerOrderPageState extends State<DealerOrderPage> {
   final FlutterSecureStorage storage = const FlutterSecureStorage();
 
-  static const String baseUrl =
-      'https://gas-daju-backend.onrender.com';
+  final String baseUrl = 'https://gas-daju-backend.onrender.com';
 
   final Color primaryColor = const Color(0xFFAD3636);
   final Color darkColor = const Color(0xFF480708);
@@ -23,32 +32,95 @@ class _DealerOrderPageState extends State<DealerOrderPage> {
 
   List<dynamic> orders = [];
   bool isLoading = true;
-  String selectedFilter = 'ALL';
   String? errorMessage;
+
+  File? headerLocalImage;
+  String? headerProfileImageUrl;
+
+  String get _userIdentifier {
+    final username = widget.profileData['username']?.toString() ?? '';
+    final id = widget.profileData['id']?.toString() ?? '';
+    return id.isNotEmpty ? id : (username.isNotEmpty ? username : 'default_dealer');
+  }
+
+  String get _localImageKey => 'saved_profile_image_path_$_userIdentifier';
+  String get _remoteImageKey => 'saved_profile_image_url_$_userIdentifier';
+
+  String selectedFilter = 'ALL';
+
+  final List<String> filters = [
+    'ALL',
+    'PENDING',
+    'ACCEPTED',
+    'COMPLETED',
+    'REJECTED',
+  ];
 
   @override
   void initState() {
     super.initState();
+    _loadHeaderProfileImage();
     fetchOrders();
   }
 
-  // Get access token
+  Future<void> _loadHeaderProfileImage() async {
+    try {
+      final savedPath = await storage.read(key: _localImageKey);
+      final savedUrl = await storage.read(key: _remoteImageKey);
+
+      if (!mounted) return;
+
+      setState(() {
+        if (savedPath != null && savedPath.isNotEmpty && File(savedPath).existsSync()) {
+          headerLocalImage = File(savedPath);
+        } else {
+          headerLocalImage = null;
+        }
+        if (savedUrl != null && savedUrl.isNotEmpty) {
+          headerProfileImageUrl = savedUrl;
+        }
+      });
+    } catch (e) {
+      debugPrint('Error loading header profile image: $e');
+    }
+  }
+
+  void openProfile() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => dealerProfile(
+          profileData: widget.profileData,
+        ),
+      ),
+    ).then((_) {
+      _loadHeaderProfileImage();
+    });
+  }
+
+  // GET ACCESS TOKEN
   Future<String?> getAccessToken() async {
     return await storage.read(key: 'accessToken');
   }
 
-  // Refresh expired access token
+  // REFRESH ACCESS TOKEN
   Future<String?> refreshAccessToken() async {
-    final refreshToken =
-    await storage.read(key: 'refreshToken');
-
-    if (refreshToken == null) return null;
-
     try {
+      String? refreshToken =
+      await storage.read(key: 'refreshToken');
+
+      if (refreshToken == null) {
+        return null;
+      }
+
       final response = await http.post(
         Uri.parse('$baseUrl/api/token/refresh/'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'refresh': refreshToken}),
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'refresh': refreshToken,
+        }),
       );
 
       if (response.statusCode == 200) {
@@ -59,72 +131,77 @@ class _DealerOrderPageState extends State<DealerOrderPage> {
           value: data['access'],
         );
 
-        if (data['refresh'] != null) {
-          await storage.write(
-            key: 'refreshToken',
-            value: data['refresh'],
+        return data['access'];
+      }
+
+      return null;
+    } catch (e) {
+      debugPrint('Token refresh error: $e');
+      return null;
+    }
+  }
+
+  // API REQUEST
+  Future<http.Response?> apiRequest({
+    required String endpoint,
+    required String method,
+    Map<String, dynamic>? body,
+  }) async {
+    try {
+      String? token = await getAccessToken();
+
+      if (token == null) {
+        return null;
+      }
+
+      Future<http.Response> sendRequest(String accessToken) async {
+        final uri = Uri.parse('$baseUrl$endpoint');
+
+        if (method == 'GET') {
+          return await http.get(
+            uri,
+            headers: {
+              'Authorization': 'Bearer $accessToken',
+              'Content-Type': 'application/json',
+            },
           );
         }
 
-        return data['access'];
+        if (method == 'PATCH') {
+          return await http.patch(
+            uri,
+            headers: {
+              'Authorization': 'Bearer $accessToken',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode(body),
+          );
+        }
+
+        throw Exception('Unsupported request method');
       }
+
+      http.Response response = await sendRequest(token);
+
+      if (response.statusCode == 401) {
+        String? newToken = await refreshAccessToken();
+
+        if (newToken == null) {
+          return response;
+        }
+
+        response = await sendRequest(newToken);
+      }
+
+      return response;
     } catch (e) {
-      debugPrint('Token refresh error: $e');
+      debugPrint('API request error: $e');
+      rethrow;
     }
-
-    return null;
   }
 
-  // API request helper
-  Future<http.Response> apiRequest(
-      String method,
-      String endpoint, {
-        Map<String, dynamic>? body,
-      }) async {
-    String? token = await getAccessToken();
-
-    if (token == null) {
-      throw Exception('Please log in again.');
-    }
-
-    Future<http.Response> sendRequest(String accessToken) {
-      final uri = Uri.parse('$baseUrl$endpoint');
-
-      final headers = {
-        'Authorization': 'Bearer $accessToken',
-        'Content-Type': 'application/json',
-      };
-
-      if (method == 'GET') {
-        return http.get(uri, headers: headers);
-      }
-
-      return http.patch(
-        uri,
-        headers: headers,
-        body: jsonEncode(body),
-      );
-    }
-
-    http.Response response = await sendRequest(token);
-
-    if (response.statusCode == 401) {
-      token = await refreshAccessToken();
-
-      if (token == null) {
-        throw Exception('Session expired. Please log in again.');
-      }
-
-      response = await sendRequest(token);
-    }
-
-    return response;
-  }
-
-  // Fetch dealer orders
+  // FETCH DEALER ORDERS
   Future<void> fetchOrders() async {
-    if (!mounted) return;
-
     setState(() {
       isLoading = true;
       errorMessage = null;
@@ -132,38 +209,34 @@ class _DealerOrderPageState extends State<DealerOrderPage> {
 
     try {
       final response = await apiRequest(
-        'GET',
-        '/api/orders/dealer/',
+        endpoint: '/api/orders/dealer/',
+        method: 'GET',
       );
 
+      if (response == null) {
+        throw Exception('Please log in again.');
+      }
+
       if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body);
-
-        List<dynamic> fetchedOrders;
-
-        if (decoded is List) {
-          fetchedOrders = decoded;
-        } else if (decoded is Map &&
-            decoded['results'] is List) {
-          fetchedOrders = decoded['results'];
-        } else {
-          throw Exception('Unexpected orders response.');
-        }
-
-        if (!mounted) return;
+        final data = jsonDecode(response.body);
 
         setState(() {
-          orders = fetchedOrders;
+          if (data is List) {
+            orders = data;
+          } else if (data is Map && data['results'] is List) {
+            orders = data['results'];
+          } else {
+            orders = [];
+          }
+
           isLoading = false;
         });
       } else {
         throw Exception(
-          'Unable to load orders. Status: ${response.statusCode}',
+          'Unable to load orders (${response.statusCode}).',
         );
       }
     } catch (e) {
-      if (!mounted) return;
-
       setState(() {
         errorMessage = e.toString();
         isLoading = false;
@@ -171,86 +244,87 @@ class _DealerOrderPageState extends State<DealerOrderPage> {
     }
   }
 
-  // Update order status
+  // UPDATE ORDER STATUS
   Future<void> updateOrderStatus(
       int orderId,
       String newStatus,
       ) async {
     try {
       final response = await apiRequest(
-        'PATCH',
-        '/api/orders/dealer/$orderId/status/',
-        body: {'status': newStatus},
+        endpoint: '/api/orders/dealer/$orderId/status/',
+        method: 'PATCH',
+        body: {
+          'status': newStatus,
+        },
       );
 
-      if (response.statusCode == 200 ||
-          response.statusCode == 204) {
-        if (!mounted) return;
+      if (response == null) {
+        showMessage('Please log in again.');
+        return;
+      }
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Order #$orderId updated successfully.',
-            ),
-            backgroundColor: Colors.green,
-          ),
-        );
-
+      if (response.statusCode == 200) {
+        showMessage('Order status updated successfully.');
         await fetchOrders();
       } else {
-        String message = 'Unable to update order.';
+        String message = 'Unable to update order status.';
 
         try {
           final data = jsonDecode(response.body);
-          message = data.toString();
+
+          if (data is Map) {
+            message = data.values.first.toString();
+          }
         } catch (_) {}
 
-        throw Exception(message);
+        showMessage(message);
       }
     } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString()),
-          backgroundColor: primaryColor,
-        ),
-      );
+      showMessage('Something went wrong. Please try again.');
     }
   }
 
-  // Confirmation before changing status
+  // CONFIRM STATUS UPDATE
   Future<void> confirmStatusUpdate(
       int orderId,
-      String status,
+      String newStatus,
       ) async {
-    final action = status == 'ACCEPTED'
+    String action = newStatus == 'ACCEPTED'
         ? 'accept'
-        : status == 'REJECTED'
+        : newStatus == 'REJECTED'
         ? 'reject'
         : 'complete';
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) {
+      builder: (context) {
         return AlertDialog(
-          title: Text('Confirm $action'),
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
+          title: const Text('Confirm Action'),
           content: Text(
-            'Are you sure you want to $action order #$orderId?',
+            'Are you sure you want to $action this order?',
           ),
           actions: [
             TextButton(
-              onPressed: () =>
-                  Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
+              onPressed: () {
+                Navigator.pop(context, false);
+              },
+              child: const Text(
+                'Cancel',
+                style: TextStyle(color: Colors.grey),
+              ),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: primaryColor,
                 foregroundColor: Colors.white,
               ),
-              onPressed: () =>
-                  Navigator.pop(dialogContext, true),
+              onPressed: () {
+                Navigator.pop(context, true);
+              },
               child: const Text('Confirm'),
             ),
           ],
@@ -259,44 +333,88 @@ class _DealerOrderPageState extends State<DealerOrderPage> {
     );
 
     if (confirmed == true) {
-      await updateOrderStatus(orderId, status);
+      await updateOrderStatus(orderId, newStatus);
     }
   }
 
-  // Filter orders
+  // SHOW MESSAGE
+  void showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: darkColor,
+      ),
+    );
+  }
+
+  // GET NESTED MAP
+  Map<String, dynamic> getNestedMap(dynamic value) {
+    if (value is Map<String, dynamic>) {
+      return value;
+    }
+
+    if (value is Map) {
+      return Map<String, dynamic>.from(value);
+    }
+
+    return {};
+  }
+
+  // FILTER ORDERS
   List<dynamic> get filteredOrders {
     if (selectedFilter == 'ALL') {
       return orders;
     }
 
     return orders.where((order) {
-      return order['status'] == selectedFilter;
+      return order['status']?.toString().toUpperCase() ==
+          selectedFilter;
     }).toList();
   }
 
-  // Count orders by status
+  // COUNT ORDERS
   int countOrders(String status) {
     return orders.where((order) {
-      return order['status'] == status;
+      return order['status']?.toString().toUpperCase() ==
+          status;
     }).length;
   }
 
-  String formatDate(dynamic date) {
-    if (date == null) return 'Date unavailable';
+  // FORMAT STATUS
+  String formatStatus(String status) {
+    if (status.isEmpty) return 'Unknown';
+
+    return status[0].toUpperCase() +
+        status.substring(1).toLowerCase();
+  }
+
+  // FORMAT DATE
+  String formatDate(dynamic dateValue) {
+    if (dateValue == null) return 'Date unavailable';
 
     try {
-      final parsed = DateTime.parse(date.toString()).toLocal();
+      final date = DateTime.parse(dateValue.toString()).toLocal();
 
-      return '${parsed.day}/${parsed.month}/${parsed.year} '
-          '${parsed.hour.toString().padLeft(2, '0')}:'
-          '${parsed.minute.toString().padLeft(2, '0')}';
-    } catch (_) {
-      return date.toString();
+      String hour = date.hour > 12
+          ? '${date.hour - 12}'
+          : date.hour == 0
+          ? '12'
+          : '${date.hour}';
+
+      String minute = date.minute.toString().padLeft(2, '0');
+      String period = date.hour >= 12 ? 'PM' : 'AM';
+
+      return '${date.day}/${date.month}/${date.year}  $hour:$minute $period';
+    } catch (e) {
+      return 'Date unavailable';
     }
   }
 
-  Color statusColor(String status) {
-    switch (status) {
+  // STATUS COLOR
+  Color getStatusColor(String status) {
+    switch (status.toUpperCase()) {
       case 'PENDING':
         return Colors.orange;
       case 'ACCEPTED':
@@ -311,191 +429,156 @@ class _DealerOrderPageState extends State<DealerOrderPage> {
     }
   }
 
-  Widget buildStatusChip(String status) {
+  // HEADER
+
+  // HEADER — MATCHES MANAGE STOCK PAGE
+  Widget buildHeader() {
+    ImageProvider? imageProvider;
+    if (headerLocalImage != null && headerLocalImage!.existsSync()) {
+      imageProvider = FileImage(headerLocalImage!);
+    } else if (headerProfileImageUrl != null && headerProfileImageUrl!.isNotEmpty) {
+      String url = headerProfileImageUrl!;
+      if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        url = url.startsWith('/') ? '$baseUrl$url' : '$baseUrl/$url';
+      }
+      imageProvider = NetworkImage(url);
+    }
+
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 6,
+        horizontal: 18,
+        vertical: 18,
       ),
-      decoration: BoxDecoration(
-        color: statusColor(status).withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
+      decoration: const BoxDecoration(
+        color: Color(0xFFFFF7F7),
       ),
-      child: Text(
-        status,
-        style: TextStyle(
-          color: statusColor(status),
-          fontSize: 11,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-    );
-  }
+      child: Row(
+        children: [
+          // BACK BUTTON WITH RED BORDER BOX
+          GestureDetector(
+            onTap: () {
+              Navigator.pop(context);
+            },
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: primaryColor),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                Icons.arrow_back_ios_new,
+                size: 17,
+                color: darkColor,
+              ),
+            ),
+          ),
 
-  // Order card
-  Widget buildOrderCard(Map<String, dynamic> order) {
-    final int orderId = order['id'] is int
-        ? order['id']
-        : int.tryParse(order['id'].toString()) ?? 0;
+          const SizedBox(width: 12),
 
-    final String status = order['status']?.toString() ?? 'UNKNOWN';
+          // PROFILE ICON WITH BLACK CIRCULAR BORDER
+          GestureDetector(
+            onTap: openProfile,
+            child: CircleAvatar(
+              radius: 20,
+              backgroundColor: const Color(0xFFFFF7F7),
+              backgroundImage: imageProvider,
+              onBackgroundImageError: imageProvider != null
+                  ? (exception, stackTrace) {
+                      debugPrint('Header image error: $exception');
+                    }
+                  : null,
+              child: imageProvider == null
+                  ? Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.black,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          Icons.person,
+                          color: Color(0xFF480708),
+                          size: 20,
+                        ),
+                      ),
+                    )
+                  : null,
+            ),
+          ),
 
-    final int customerId = order['customer'] is int
-        ? order['customer']
-        : int.tryParse(order['customer'].toString()) ?? 0;
+          const SizedBox(width: 10),
 
-    final int inventoryId = order['inventory'] is int
-        ? order['inventory']
-        : int.tryParse(order['inventory'].toString()) ?? 0;
-
-    final int quantity = order['quantity'] is int
-        ? order['quantity']
-        : int.tryParse(order['quantity'].toString()) ?? 0;
-
-    final String notes = order['notes']?.toString() ?? '';
-
-    return Card(
-      color: Colors.white,
-      elevation: 2,
-      margin: const EdgeInsets.only(bottom: 15),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          // DEALER INFORMATION
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Order #$orderId',
-                  style: TextStyle(
-                    color: darkColor,
-                    fontSize: 17,
+                  'Greetings, ${widget.profileData['username'] ?? 'Dealer'}!',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
                     fontWeight: FontWeight.bold,
+                    color: Color(0xFF480708),
                   ),
                 ),
-                buildStatusChip(status),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.location_on,
+                      size: 14,
+                      color: Color(0xFF480708),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        widget.profileData['location'] ??
+                            'Location unavailable',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF480708),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
+          ),
 
-            const Divider(height: 25),
+          const SizedBox(width: 8),
 
-            buildDetailRow(
-              Icons.person_outline,
-              'Customer ID',
-              customerId.toString(),
+          // LPG DEALER LABEL
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 8,
             ),
-
-            buildDetailRow(
-              Icons.inventory_2_outlined,
-              'Inventory ID',
-              inventoryId.toString(),
-            ),
-
-            buildDetailRow(
-              Icons.shopping_bag_outlined,
-              'Quantity',
-              '$quantity cylinder(s)',
-            ),
-
-            buildDetailRow(
-              Icons.calendar_today_outlined,
-              'Ordered on',
-              formatDate(order['created_at']),
-            ),
-
-            if (notes.isNotEmpty)
-              buildDetailRow(
-                Icons.notes,
-                'Notes',
-                notes,
+            decoration: BoxDecoration(
+              color: primaryColor,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: Colors.black,
+                width: 1.5,
               ),
-
-            if (status == 'PENDING') ...[
-              const SizedBox(height: 15),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        confirmStatusUpdate(
-                          orderId,
-                          'REJECTED',
-                        );
-                      },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: primaryColor,
-                        side: BorderSide(color: primaryColor),
-                      ),
-                      child: const Text('Reject'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () {
-                        confirmStatusUpdate(
-                          orderId,
-                          'ACCEPTED',
-                        );
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: primaryColor,
-                        foregroundColor: Colors.white,
-                      ),
-                      child: const Text('Accept'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-
-            if (status == 'ACCEPTED') ...[
-              const SizedBox(height: 15),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    confirmStatusUpdate(
-                      orderId,
-                      'COMPLETED',
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green,
-                    foregroundColor: Colors.white,
-                  ),
-                  child: const Text('Mark as Completed'),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget buildDetailRow(
-      IconData icon,
-      String label,
-      String value,
-      ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 19, color: primaryColor),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              '$label: $value',
-              style: const TextStyle(
-                fontSize: 13,
-                color: Colors.black87,
+            ),
+            child: const Text(
+              'LPG Dealer',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
               ),
             ),
           ),
@@ -504,229 +587,770 @@ class _DealerOrderPageState extends State<DealerOrderPage> {
     );
   }
 
-  Widget buildFilterButton(String filter) {
-    final bool isSelected = selectedFilter == filter;
 
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(filter),
-        selected: isSelected,
-        selectedColor: primaryColor,
-        backgroundColor: Colors.white,
-        labelStyle: TextStyle(
-          color: isSelected ? Colors.white : darkColor,
-          fontWeight: FontWeight.w600,
-          fontSize: 12,
+  // SUMMARY CARD
+  Widget buildSummaryCard({
+    required String title,
+    required int value,
+    required IconData icon,
+  }) {
+    return Expanded(
+      child: Container(
+        height: 95,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(
+            color: Colors.grey.shade300,
+          ),
         ),
-        onSelected: (_) {
-          setState(() {
-            selectedFilter = filter;
-          });
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey.shade700,
+                    ),
+                  ),
+                ),
+                Icon(
+                  icon,
+                  color: primaryColor,
+                  size: 18,
+                ),
+              ],
+            ),
+
+            Text(
+              value.toString(),
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Colors.black,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // FILTER SECTION
+  Widget buildFilters() {
+    return SizedBox(
+      height: 42,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: filters.length,
+        separatorBuilder: (context, index) {
+          return const SizedBox(width: 8);
         },
+        itemBuilder: (context, index) {
+          final filter = filters[index];
+          final isSelected = selectedFilter == filter;
+
+          return GestureDetector(
+            onTap: () {
+              setState(() {
+                selectedFilter = filter;
+              });
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 10,
+              ),
+              decoration: BoxDecoration(
+                color: isSelected ? primaryColor : Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: isSelected
+                      ? primaryColor
+                      : Colors.grey.shade300,
+                ),
+              ),
+              child: Text(
+                filter == 'ALL' ? 'All Orders' : formatStatus(filter),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                  color: isSelected ? Colors.white : Colors.black,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // STATUS BADGE
+  Widget buildStatusBadge(String status) {
+    final color = getStatusColor(status);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: 11,
+        vertical: 6,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: color.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Text(
+        formatStatus(status),
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  // INFORMATION ROW
+  Widget buildInfoRow({
+    required IconData icon,
+    required String title,
+    required String value,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 9),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            icon,
+            color: primaryColor,
+            size: 17,
+          ),
+
+          const SizedBox(width: 9),
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+
+                const SizedBox(height: 3),
+
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ORDER CARD
+  Widget buildOrderCard(dynamic order) {
+    final customer = getNestedMap(order['customer_details']);
+    final inventory = getNestedMap(order['inventory_details']);
+    final cylinderDetails =
+    getNestedMap(inventory['cylinder_details']);
+
+    final int orderId = order['id'] is int
+        ? order['id']
+        : int.tryParse(order['id'].toString()) ?? 0;
+
+    final String status =
+        order['status']?.toString() ?? 'UNKNOWN';
+
+    final String customerName =
+    customer['full_name']?.toString().isNotEmpty == true
+        ? customer['full_name'].toString()
+        : 'Customer #${order['customer'] ?? ''}';
+
+    final String phone =
+        customer['phone_number']?.toString() ?? 'Not available';
+
+    final String location =
+        customer['location']?.toString() ?? 'Not available';
+
+    final String brand =
+    inventory['brand']?.toString().isNotEmpty == true
+        ? inventory['brand'].toString()
+        : 'Gas details unavailable';
+
+    final String cylinderName =
+        cylinderDetails['cylinder_name']?.toString() ??
+            'Not specified';
+
+    final String cylinderType =
+        inventory['cylinder_type']?.toString() ?? 'Unknown';
+
+    final String quantity =
+        order['quantity']?.toString() ?? '0';
+
+    final String notes =
+        order['notes']?.toString() ?? '';
+
+    final String createdAt = formatDate(order['created_at']);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: Colors.grey.shade300,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ORDER HEADING
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Order #$orderId',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black,
+                ),
+              ),
+
+              buildStatusBadge(status),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          Divider(color: Colors.grey.shade200),
+
+          const SizedBox(height: 10),
+
+          // CUSTOMER INFORMATION
+          const Text(
+            'Customer Information',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF480708),
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          buildInfoRow(
+            icon: Icons.person_outline,
+            title: 'Customer Name',
+            value: customerName,
+          ),
+
+          buildInfoRow(
+            icon: Icons.phone_outlined,
+            title: 'Phone Number',
+            value: phone,
+          ),
+
+          buildInfoRow(
+            icon: Icons.location_on_outlined,
+            title: 'Location',
+            value: location,
+          ),
+
+          const SizedBox(height: 5),
+
+          Divider(color: Colors.grey.shade200),
+
+          const SizedBox(height: 10),
+
+          // GAS INFORMATION
+          const Text(
+            'Gas Details',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              color: Color(0xFF480708),
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          buildInfoRow(
+            icon: Icons.local_gas_station_outlined,
+            title: 'Gas Brand',
+            value: brand,
+          ),
+
+          buildInfoRow(
+            icon: Icons.propane_tank_outlined,
+            title: 'Cylinder Name',
+            value: cylinderName,
+          ),
+
+          buildInfoRow(
+            icon: Icons.category_outlined,
+            title: 'Cylinder Type',
+            value: cylinderType,
+          ),
+
+          buildInfoRow(
+            icon: Icons.inventory_2_outlined,
+            title: 'Quantity',
+            value: quantity,
+          ),
+
+          if (notes.isNotEmpty) ...[
+            buildInfoRow(
+              icon: Icons.note_alt_outlined,
+              title: 'Customer Notes',
+              value: notes,
+            ),
+          ],
+
+          const SizedBox(height: 5),
+
+          Divider(color: Colors.grey.shade200),
+
+          const SizedBox(height: 10),
+
+          // ORDER DATE
+          Row(
+            children: [
+              Icon(
+                Icons.access_time,
+                size: 15,
+                color: Colors.grey.shade600,
+              ),
+
+              const SizedBox(width: 7),
+
+              Expanded(
+                child: Text(
+                  createdAt,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          // ACTION BUTTONS
+          if (status.toUpperCase() == 'PENDING') ...[
+            const SizedBox(height: 15),
+
+            Row(
+              children: [
+                Expanded(
+                  child: buildActionButton(
+                    title: 'Reject',
+                    color: Colors.white,
+                    textColor: primaryColor,
+                    borderColor: primaryColor,
+                    onPressed: () {
+                      confirmStatusUpdate(orderId, 'REJECTED');
+                    },
+                  ),
+                ),
+
+                const SizedBox(width: 10),
+
+                Expanded(
+                  child: buildActionButton(
+                    title: 'Accept Order',
+                    color: primaryColor,
+                    textColor: Colors.white,
+                    borderColor: primaryColor,
+                    onPressed: () {
+                      confirmStatusUpdate(orderId, 'ACCEPTED');
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+
+          if (status.toUpperCase() == 'ACCEPTED') ...[
+            const SizedBox(height: 15),
+
+            SizedBox(
+              width: double.infinity,
+              child: buildActionButton(
+                title: 'Mark as Completed',
+                color: primaryColor,
+                textColor: Colors.white,
+                borderColor: primaryColor,
+                onPressed: () {
+                  confirmStatusUpdate(orderId, 'COMPLETED');
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ACTION BUTTON
+  Widget buildActionButton({
+    required String title,
+    required Color color,
+    required Color textColor,
+    required Color borderColor,
+    required VoidCallback onPressed,
+  }) {
+    return SizedBox(
+      height: 42,
+      child: ElevatedButton(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: textColor,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: borderColor),
+          ),
+        ),
+        onPressed: onPressed,
+        child: Text(
+          title,
+          style: const TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // EMPTY STATE
+  Widget buildEmptyState() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        vertical: 45,
+        horizontal: 20,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: Colors.grey.shade300,
+        ),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            Icons.receipt_long_outlined,
+            size: 50,
+            color: Colors.grey.shade400,
+          ),
+
+          const SizedBox(height: 12),
+
+          const Text(
+            'No Orders Found',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Colors.black,
+            ),
+          ),
+
+          const SizedBox(height: 6),
+
+          Text(
+            selectedFilter == 'ALL'
+                ? 'You do not have any orders yet.'
+                : 'There are no ${selectedFilter.toLowerCase()} orders.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.grey.shade600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // BOTTOM NAVIGATION
+  Widget buildBottomNavigation() {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Color(0xFFFFF7F7),
+      ),
+      child: BottomNavigationBar(
+        currentIndex: 2,
+        onTap: (index) {
+          if (index == 0) {
+            Navigator.pop(context);
+          } else if (index == 1) {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (context) => manageStockPage(
+                  profileData: widget.profileData,
+                ),
+              ),
+            );
+          } else if (index == 3) {
+            openProfile();
+          }
+        },
+        backgroundColor: const Color(0xFFFFF7F7),
+        selectedItemColor: Colors.black,
+        unselectedItemColor: Colors.black,
+        type: BottomNavigationBarType.fixed,
+        elevation: 0,
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.inventory_2),
+            label: 'Manage Stock',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.notifications),
+            label: 'Order',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.work),
+            label: 'Profile',
+          ),
+        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final displayedOrders = filteredOrders;
+
     return Scaffold(
       backgroundColor: backgroundColor,
 
-      appBar: AppBar(
-        backgroundColor: darkColor,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        title: const Text(
-          'Customer Orders',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        actions: [
-          IconButton(
-            onPressed: fetchOrders,
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Refresh orders',
-          ),
-        ],
-      ),
-
-      body: RefreshIndicator(
-        onRefresh: fetchOrders,
-        color: primaryColor,
-        child: isLoading
-            ? const Center(
-          child: CircularProgressIndicator(),
-        )
-            : errorMessage != null
-            ? ListView(
+      body: SafeArea(
+        child: Column(
           children: [
-            const SizedBox(height: 100),
-            const Icon(
-              Icons.error_outline,
-              size: 55,
-              color: Colors.red,
-            ),
-            const SizedBox(height: 15),
-            Center(
-              child: Text(
-                errorMessage!,
-                textAlign: TextAlign.center,
-              ),
-            ),
-            const SizedBox(height: 15),
-            Center(
-              child: ElevatedButton(
-                onPressed: fetchOrders,
-                child: const Text('Try Again'),
+            // HEADER
+            buildHeader(),
+
+            // PAGE BODY
+            Expanded(
+              child: RefreshIndicator(
+                color: primaryColor,
+                onRefresh: fetchOrders,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(
+                    25,
+                    20,
+                    25,
+                    20,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // PAGE TITLE
+                      const Text(
+                        'Manage Orders',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF480708),
+                        ),
+                      ),
+
+                      const SizedBox(height: 5),
+
+                      Text(
+                        'View and manage your customer orders.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+
+                      const SizedBox(height: 18),
+
+                      // ORDER SUMMARY
+                      Row(
+                        children: [
+                          buildSummaryCard(
+                            title: 'Pending',
+                            value: countOrders('PENDING'),
+                            icon: Icons.pending_actions,
+                          ),
+
+                          const SizedBox(width: 12),
+
+                          buildSummaryCard(
+                            title: 'Accepted',
+                            value: countOrders('ACCEPTED'),
+                            icon: Icons.check_circle_outline,
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      Row(
+                        children: [
+                          buildSummaryCard(
+                            title: 'Completed',
+                            value: countOrders('COMPLETED'),
+                            icon: Icons.task_alt,
+                          ),
+
+                          const SizedBox(width: 12),
+
+                          buildSummaryCard(
+                            title: 'Total Orders',
+                            value: orders.length,
+                            icon: Icons.receipt_long_outlined,
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 22),
+
+                      // ORDER FILTER
+                      const Text(
+                        'Your Orders',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF480708),
+                        ),
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      buildFilters(),
+
+                      const SizedBox(height: 18),
+
+                      // LOADING
+                      if (isLoading)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 50),
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              color: Color(0xFFAD3636),
+                            ),
+                          ),
+                        )
+
+                      // ERROR
+                      else if (errorMessage != null)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(
+                              color: Colors.grey.shade300,
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              const Icon(
+                                Icons.error_outline,
+                                color: Colors.red,
+                                size: 40,
+                              ),
+
+                              const SizedBox(height: 10),
+
+                              const Text(
+                                'Unable to Load Orders',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+
+                              const SizedBox(height: 7),
+
+                              Text(
+                                errorMessage!,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+
+                              const SizedBox(height: 15),
+
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: primaryColor,
+                                  foregroundColor: Colors.white,
+                                ),
+                                onPressed: fetchOrders,
+                                child: const Text('Try Again'),
+                              ),
+                            ],
+                          ),
+                        )
+
+                      // EMPTY ORDERS
+                      else if (displayedOrders.isEmpty)
+                          buildEmptyState()
+
+                        // ORDER LIST
+                        else
+                          ListView.separated(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: displayedOrders.length,
+                            separatorBuilder: (context, index) {
+                              return const SizedBox(height: 12);
+                            },
+                            itemBuilder: (context, index) {
+                              return buildOrderCard(
+                                displayedOrders[index],
+                              );
+                            },
+                          ),
+
+                      const SizedBox(height: 15),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
-        )
-            : ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              'Manage Orders',
-              style: TextStyle(
-                color: darkColor,
-                fontSize: 21,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-
-            const SizedBox(height: 15),
-
-            Row(
-              children: [
-                Expanded(
-                  child: buildSummaryCard(
-                    'Pending',
-                    countOrders('PENDING'),
-                    Colors.orange,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: buildSummaryCard(
-                    'Accepted',
-                    countOrders('ACCEPTED'),
-                    Colors.blue,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: buildSummaryCard(
-                    'Completed',
-                    countOrders('COMPLETED'),
-                    Colors.green,
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 20),
-
-            const Text(
-              'Filter Orders',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 15,
-              ),
-            ),
-
-            const SizedBox(height: 10),
-
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  buildFilterButton('ALL'),
-                  buildFilterButton('PENDING'),
-                  buildFilterButton('ACCEPTED'),
-                  buildFilterButton('COMPLETED'),
-                  buildFilterButton('REJECTED'),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            if (filteredOrders.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 65),
-                child: Column(
-                  children: [
-                    Icon(
-                      Icons.receipt_long_outlined,
-                      size: 65,
-                      color: Colors.grey.shade400,
-                    ),
-                    const SizedBox(height: 15),
-                    const Text(
-                      'No orders found',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Customer orders will appear here.',
-                      style: TextStyle(
-                        color: Colors.grey,
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            else
-              ...filteredOrders.map((order) {
-                return buildOrderCard(
-                  Map<String, dynamic>.from(order),
-                );
-              }),
-          ],
         ),
       ),
-    );
-  }
 
-  Widget buildSummaryCard(
-      String title,
-      int count,
-      Color color,
-      ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        vertical: 15,
-        horizontal: 8,
-      ),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(13),
-      ),
-      child: Column(
-        children: [
-          Text(
-            count.toString(),
-            style: TextStyle(
-              color: color,
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 11,
-              color: Colors.black87,
-            ),
-          ),
-        ],
-      ),
+      // BOTTOM NAVIGATION
+      bottomNavigationBar: buildBottomNavigation(),
     );
   }
 }

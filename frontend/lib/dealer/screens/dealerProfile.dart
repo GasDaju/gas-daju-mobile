@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 import 'dart:io';
 
@@ -44,10 +43,101 @@ class _dealerProfileState extends State<dealerProfile> {
   final Color darkColor = const Color(0xFF480708);
   final Color backgroundColor = const Color(0xFFF5F0F0);
 
+  // Storage Keys for persistent profile image
+  String get _userIdentifier {
+    final username = widget.profileData['username']?.toString() ?? '';
+    final id = widget.profileData['id']?.toString() ?? '';
+    return id.isNotEmpty ? id : (username.isNotEmpty ? username : 'default_dealer');
+  }
+
+  String get _localImageKey => 'saved_profile_image_path_$_userIdentifier';
+  String get _remoteImageKey => 'saved_profile_image_url_$_userIdentifier';
+
   @override
   void initState() {
     super.initState();
-    fetchDepotProfile();
+    _initializeProfileData();
+  }
+
+  Future<void> _initializeProfileData() async {
+    await _loadSavedProfileImage();
+    await fetchDepotProfile();
+  }
+
+  // Extract image URL from dynamic API response
+  String? _extractImageUrl(dynamic data) {
+    if (data == null) return null;
+    if (data is Map<String, dynamic>) {
+      final possibleKeys = [
+        'image',
+        'profile_image',
+        'image_url',
+        'photo',
+        'url',
+        'depot_image',
+        'avatar',
+      ];
+      for (final key in possibleKeys) {
+        final val = data[key];
+        if (val != null && val.toString().isNotEmpty && val.toString() != 'null') {
+          return val.toString();
+        }
+      }
+      if (data['data'] is Map<String, dynamic>) {
+        return _extractImageUrl(data['data']);
+      }
+    }
+    return null;
+  }
+
+  // Format image URL (handling relative paths from Django/Cloudinary)
+  String _getFormattedImageUrl(String url) {
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return url;
+    }
+    if (url.startsWith('/')) {
+      return '$baseUrl$url';
+    }
+    return '$baseUrl/$url';
+  }
+
+  // LOAD PERSISTED PROFILE IMAGE FROM SECURE STORAGE
+  Future<void> _loadSavedProfileImage() async {
+    try {
+      final savedPath = await secureStorage.read(key: _localImageKey);
+      final savedUrl = await secureStorage.read(key: _remoteImageKey);
+
+      if (!mounted) return;
+
+      setState(() {
+        if (savedPath != null && savedPath.isNotEmpty && File(savedPath).existsSync()) {
+          selectedImage = File(savedPath);
+        }
+        if (savedUrl != null && savedUrl.isNotEmpty) {
+          profileImageUrl = savedUrl;
+        }
+      });
+    } catch (e) {
+      debugPrint('Error loading saved profile image: $e');
+    }
+  }
+
+  // SAVE LOCAL IMAGE PATH TO SECURE STORAGE
+  Future<void> _saveLocalImagePath(String path) async {
+    try {
+      await secureStorage.write(key: _localImageKey, value: path);
+    } catch (e) {
+      debugPrint('Error saving local image path: $e');
+    }
+  }
+
+  // SAVE REMOTE IMAGE URL TO SECURE STORAGE
+  Future<void> _saveRemoteImageUrl(String url) async {
+    try {
+      await secureStorage.write(key: _remoteImageKey, value: url);
+    } catch (e) {
+      debugPrint('Error saving remote image URL: $e');
+    }
   }
 
   // GET ACCESS TOKEN
@@ -157,11 +247,21 @@ class _dealerProfileState extends State<dealerProfile> {
       if (!mounted) return;
 
       if (response.statusCode == 200) {
+        final decodedData = jsonDecode(response.body);
+        final extractedImage = _extractImageUrl(decodedData);
+
         setState(() {
-          depotData = jsonDecode(response.body);
+          depotData = decodedData;
           isLoading = false;
           errorMessage = null;
+          if (extractedImage != null && extractedImage.isNotEmpty) {
+            profileImageUrl = extractedImage;
+          }
         });
+
+        if (extractedImage != null && extractedImage.isNotEmpty) {
+          await _saveRemoteImageUrl(extractedImage);
+        }
 
         // Load saved profile picture
         await fetchProfileImage();
@@ -223,12 +323,16 @@ class _dealerProfileState extends State<dealerProfile> {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+        final extracted = _extractImageUrl(data);
 
-        setState(() {
-          profileImageUrl = data['image'];
-        });
+        if (extracted != null && extracted.isNotEmpty) {
+          setState(() {
+            profileImageUrl = extracted;
+          });
 
-        debugPrint('Profile image loaded: $profileImageUrl');
+          await _saveRemoteImageUrl(extracted);
+          debugPrint('Profile image loaded: $profileImageUrl');
+        }
       } else {
         debugPrint(
           'Image fetch failed: ${response.statusCode}',
@@ -250,10 +354,12 @@ class _dealerProfileState extends State<dealerProfile> {
 
       if (image == null || !mounted) return;
 
+      final file = File(image.path);
       setState(() {
-        selectedImage = File(image.path);
+        selectedImage = file;
       });
 
+      await _saveLocalImagePath(image.path);
       await uploadProfileImage();
     } catch (e) {
       debugPrint('Image selection error: $e');
@@ -346,11 +452,20 @@ class _dealerProfileState extends State<dealerProfile> {
       if (response.statusCode == 200 ||
           response.statusCode == 201) {
         final data = jsonDecode(response.body);
+        final extracted = _extractImageUrl(data);
 
         setState(() {
-          profileImageUrl = data['image'];
-          selectedImage = null;
+          if (extracted != null && extracted.isNotEmpty) {
+            profileImageUrl = extracted;
+          }
         });
+
+        if (extracted != null && extracted.isNotEmpty) {
+          await _saveRemoteImageUrl(extracted);
+        }
+        await _saveLocalImagePath(selectedImage!.path);
+
+        if (!mounted) return;
 
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -377,10 +492,7 @@ class _dealerProfileState extends State<dealerProfile> {
             message = data.toString();
           }
         } catch (_) {
-          message =
-          'Server returned an unexpected response '
-              '(HTTP ${response.statusCode}). '
-              'Please check the backend endpoint.';
+          message = 'Profile picture saved on device. Server returned HTTP ${response.statusCode}.';
         }
 
         debugPrint('Upload status: ${response.statusCode}');
@@ -390,8 +502,8 @@ class _dealerProfileState extends State<dealerProfile> {
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(message),
-            backgroundColor: primaryColor,
+            content: Text('$message (Picture saved locally)'),
+            backgroundColor: Colors.orange,
           ),
         );
       }
@@ -402,8 +514,8 @@ class _dealerProfileState extends State<dealerProfile> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Image upload failed: $e'),
-          backgroundColor: primaryColor,
+          content: Text('Picture saved on device (Network error: $e)'),
+          backgroundColor: Colors.orange,
         ),
       );
     } finally {
@@ -437,17 +549,23 @@ class _dealerProfileState extends State<dealerProfile> {
   Widget buildProfilePicture() {
     ImageProvider? imageProvider;
 
-    if (selectedImage != null) {
+    if (selectedImage != null && selectedImage!.existsSync()) {
       imageProvider = FileImage(selectedImage!);
     } else if (profileImageUrl != null &&
         profileImageUrl!.isNotEmpty) {
-      imageProvider = NetworkImage(profileImageUrl!);
+      final formattedUrl = _getFormattedImageUrl(profileImageUrl!);
+      imageProvider = NetworkImage(formattedUrl);
     }
 
     return CircleAvatar(
       radius: 45,
       backgroundColor: const Color(0xFFDCC8C8),
       backgroundImage: imageProvider,
+      onBackgroundImageError: imageProvider != null
+          ? (exception, stackTrace) {
+              debugPrint('Error loading profile image: $exception');
+            }
+          : null,
       child: imageProvider == null
           ? const Icon(
         Icons.person,
