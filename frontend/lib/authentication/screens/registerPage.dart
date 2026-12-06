@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -12,8 +13,9 @@ class RegisterPage extends StatefulWidget {
 
 class _RegisterPageState extends State<RegisterPage> {
   String selectedRole = 'CUSTOMER';
-  final String baseUrl= 'https://gas-daju-backend.onrender.com';
 
+  final String baseUrl = 'http://10.0.2.2:8000';
+  final businessNameController = TextEditingController();
   final nameController = TextEditingController();
   final phoneController = TextEditingController();
   final emailController = TextEditingController();
@@ -26,46 +28,50 @@ class _RegisterPageState extends State<RegisterPage> {
   final Color primaryColor = const Color(0xFFAD3636);
   final Color darkColor = const Color(0xFF480708);
 
-  //Registration API
-
+  // Registration API
   Future<void> registerUser() async {
-
-    if (nameController.text.isEmpty ||
-        phoneController.text.isEmpty ||
-        emailController.text.isEmpty ||
+    if (nameController.text.trim().isEmpty ||
+        phoneController.text.trim().isEmpty ||
+        emailController.text.trim().isEmpty ||
         passwordController.text.isEmpty ||
-        locationController.text.isEmpty ||
-        selectedRole.isEmpty) {
-
+        locationController.text.trim().isEmpty ||
+        (selectedRole == 'BUSINESS' &&
+            businessNameController.text.trim().isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please fill in all fields')),
       );
       return;
     }
-    var url = Uri.parse('$baseUrl/api/accounts/register/');
+
+    final url = Uri.parse('$baseUrl/api/accounts/register/');
 
     setState(() {
       isLoading = true;
     });
 
     try {
-      var response = await http.post(
+      final response = await http.post(
         url,
         headers: {
           'Content-Type': 'application/json',
         },
         body: jsonEncode({
-          'full_name': nameController.text,
-          'phone_number': phoneController.text,
-          'email': emailController.text,
-          'location': locationController.text,
+          'full_name': nameController.text.trim(),
+          'business_name': selectedRole == 'BUSINESS'
+              ? businessNameController.text.trim()
+              : null,
+          'phone_number': phoneController.text.trim(),
+          'email': emailController.text.trim(),
+          'location': locationController.text.trim(),
           'password': passwordController.text,
           'role': selectedRole,
         }),
       );
+
       if (!mounted) return;
 
       if (response.statusCode == 201) {
+        businessNameController.clear();
         nameController.clear();
         phoneController.clear();
         emailController.clear();
@@ -82,27 +88,41 @@ class _RegisterPageState extends State<RegisterPage> {
             content: Text('Registration successful'),
           ),
         );
-      }
-      else {
+      } else {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(response.body)),
         );
       }
-    }
-    catch (e) {
+    } catch (e) {
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not connect to the server.')),
+        const SnackBar(
+          content: Text('Could not connect to the server.'),
+        ),
       );
-    }
-    finally {
-      setState(() {
-        isLoading = false;
-      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
     }
   }
+
   @override
-    Widget build(BuildContext context){
+  void dispose() {
+    businessNameController.dispose();
+    nameController.dispose();
+    phoneController.dispose();
+    emailController.dispose();
+    passwordController.dispose();
+    locationController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F0F0),
       body: SafeArea(
@@ -135,6 +155,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 'ग्यास चाहियो? दाजुलाई सोध!',
                 style: TextStyle(fontSize: 14),
               ),
+
               const SizedBox(height: 15),
 
               Text(
@@ -146,9 +167,10 @@ class _RegisterPageState extends State<RegisterPage> {
                 ),
               ),
 
-              const SizedBox(height:8),
+              const SizedBox(height: 8),
 
               const Text('Create your account to get started'),
+
               const SizedBox(height: 25),
 
               Container(
@@ -162,14 +184,26 @@ class _RegisterPageState extends State<RegisterPage> {
                     roleButton('Household', 'CUSTOMER'),
                     roleButton('Business', 'BUSINESS'),
                     roleButton('LPG Dealer', 'DEALER'),
-
                   ],
                 ),
               ),
 
               const SizedBox(height: 25),
 
-              buildTextField('Name', nameController),
+              // Show Business Name only for Business accounts
+              if (selectedRole == 'BUSINESS')
+                buildTextField(
+                  'Business Name',
+                  businessNameController,
+                ),
+
+              buildTextField(
+                selectedRole == 'BUSINESS'
+                    ? "Contact Person's Name"
+                    : 'Name',
+                nameController,
+              ),
+
               buildTextField('Phone', phoneController),
               buildTextField('Email', emailController),
               buildTextField('Location', locationController),
@@ -187,13 +221,12 @@ class _RegisterPageState extends State<RegisterPage> {
                   suffixIcon: IconButton(
                     icon: Icon(
                       hidePassword
-                        ?Icons.visibility_off
-                          :Icons.visibility,
+                          ? Icons.visibility_off
+                          : Icons.visibility,
                     ),
-                    onPressed: (){
-                      setState((){
+                    onPressed: () {
+                      setState(() {
                         hidePassword = !hidePassword;
-
                       });
                     },
                   ),
@@ -212,17 +245,20 @@ class _RegisterPageState extends State<RegisterPage> {
                     foregroundColor: Colors.white,
                   ),
                   child: isLoading
-                      ? const CircularProgressIndicator(color : Colors.white)
+                      ? const CircularProgressIndicator(
+                    color: Colors.white,
+                  )
                       : const Text(
                     'Create Account',
                     style: TextStyle(fontSize: 17),
                   ),
                 ),
-
               ),
+
               const SizedBox(height: 10),
+
               TextButton(
-                onPressed: (){
+                onPressed: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -234,58 +270,62 @@ class _RegisterPageState extends State<RegisterPage> {
                   'Already have an account? Login',
                   style: TextStyle(
                     color: Color(0xFFAD3636),
+                  ),
                 ),
-              ),
               ),
             ],
           ),
-        )
+        ),
       ),
     );
   }
+
   Widget roleButton(String title, String role) {
     bool isSelected = selectedRole == role;
 
     return Expanded(
       child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3),
-          child: ElevatedButton(
-            onPressed: (){
-              setState(() {
-                selectedRole = role;
-              });
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor:
-                isSelected ? primaryColor: const Color(0xFFDCC8C8),
-              foregroundColor: isSelected ? Colors.white : darkColor,
-              padding: const EdgeInsets.symmetric(vertical: 12),
-            ),
-            child: Text(
-              title,
-              style: const TextStyle(fontSize: 12),
-            ),
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: ElevatedButton(
+          onPressed: () {
+            setState(() {
+              selectedRole = role;
+            });
+          },
+          style: ElevatedButton.styleFrom(
+            backgroundColor: isSelected
+                ? primaryColor
+                : const Color(0xFFDCC8C8),
+            foregroundColor:
+            isSelected ? Colors.white : darkColor,
+            padding: const EdgeInsets.symmetric(vertical: 12),
           ),
+          child: Text(
+            title,
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
       ),
     );
   }
+
   Widget buildTextField(
       String label,
       TextEditingController controller,
-      ){
+      ) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-        child: TextField(
-          controller: controller,
-          decoration: InputDecoration(
-            labelText: label,
-            filled: true,
-            fillColor: Colors.white,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
+      child: TextField(
+        controller: controller,
+        decoration: InputDecoration(
+          labelText: label,
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
           ),
         ),
-        ),
+      ),
     );
   }
 }

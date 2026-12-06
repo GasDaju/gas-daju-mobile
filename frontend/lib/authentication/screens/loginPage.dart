@@ -1,3 +1,4 @@
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../dealer/screens/dealerDashboard.dart';
+import '../../business/screens/business_dashboard.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -20,20 +22,23 @@ class _LoginPageState extends State<LoginPage> {
   final FlutterSecureStorage secureStorage =
   const FlutterSecureStorage();
 
-  final String baseUrl = 'https://gas-daju-backend.onrender.com';
-
+  final String baseUrl =
+      'http://10.0.2.2:8000';
   final Color primaryColor = const Color(0xFFAD3636);
   final Color darkColor = const Color(0xFF480708);
 
   bool hidePassword = true;
   bool isLoading = false;
 
+  // LOGIN FUNCTION
   Future<void> loginUser() async {
     if (phoneController.text.trim().isEmpty ||
         passwordController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter your phone number and password'),
+          content: Text(
+            'Please enter your phone number and password',
+          ),
         ),
       );
       return;
@@ -44,7 +49,7 @@ class _LoginPageState extends State<LoginPage> {
     });
 
     try {
-      // Step 1: Request JWT tokens from Django.
+      // STEP 1: REQUEST LOGIN TOKEN
       final tokenResponse = await http.post(
         Uri.parse('$baseUrl/api/token/'),
         headers: {
@@ -61,18 +66,33 @@ class _LoginPageState extends State<LoginPage> {
       if (tokenResponse.statusCode != 200) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Invalid phone number or password'),
+            content: Text(
+              'Invalid phone number or password',
+            ),
           ),
         );
         return;
       }
 
-      final tokenData = jsonDecode(tokenResponse.body);
+      // STEP 2: GET ACCESS AND REFRESH TOKENS
+      final dynamic decodedToken =
+      jsonDecode(tokenResponse.body);
 
-      final String accessToken = tokenData['access'];
-      final String refreshToken = tokenData['refresh'];
+      if (decodedToken is! Map<String, dynamic> ||
+          decodedToken['access'] == null ||
+          decodedToken['refresh'] == null) {
+        throw const FormatException(
+          'Invalid token response from server',
+        );
+      }
 
-      // Step 2: Save tokens securely.
+      final String accessToken =
+      decodedToken['access'].toString();
+
+      final String refreshToken =
+      decodedToken['refresh'].toString();
+
+      // STEP 3: SAVE TOKENS SECURELY
       await secureStorage.write(
         key: 'accessToken',
         value: accessToken,
@@ -83,7 +103,7 @@ class _LoginPageState extends State<LoginPage> {
         value: refreshToken,
       );
 
-      // Step 3: Get the logged-in user's profile.
+      // STEP 4: GET USER PROFILE
       final profileResponse = await http.get(
         Uri.parse('$baseUrl/api/accounts/profile/'),
         headers: {
@@ -96,18 +116,44 @@ class _LoginPageState extends State<LoginPage> {
       if (profileResponse.statusCode != 200) {
         await secureStorage.deleteAll();
 
+        if (!mounted) return;
+
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Could not retrieve your profile'),
+            content: Text(
+              'Could not retrieve your profile',
+            ),
           ),
         );
         return;
       }
 
-      final profileData = jsonDecode(profileResponse.body);
-      final String role = profileData['role'];
+      // STEP 5: READ PROFILE INFORMATION SAFELY
+      final dynamic decodedProfile =
+      jsonDecode(profileResponse.body);
 
-      // Step 4: Navigate according to the user's role.
+      debugPrint(
+        'PROFILE RESPONSE: ${profileResponse.body}',
+      );
+
+      if (decodedProfile is! Map<String, dynamic>) {
+        throw const FormatException(
+          'Invalid profile response from server',
+        );
+      }
+
+      final Map<String, dynamic> profileData =
+          decodedProfile;
+
+      final String role =
+          profileData['role']?.toString() ?? '';
+
+      debugPrint('USER ROLE: $role');
+      debugPrint(
+        'BUSINESS NAME: ${profileData['business_name']}',
+      );
+
+      // STEP 6: SEND USER TO THE CORRECT DASHBOARD
       Widget destination;
 
       switch (role) {
@@ -116,11 +162,15 @@ class _LoginPageState extends State<LoginPage> {
           break;
 
         case 'BUSINESS':
-          destination = const RoleHomePage(role: 'BUSINESS');
+          destination = BusinessDashboard(
+            profileData: profileData,
+          );
           break;
 
         case 'CUSTOMER':
-          destination = const RoleHomePage(role: 'CUSTOMER');
+          destination = const RoleHomePage(
+            role: 'CUSTOMER',
+          );
           break;
 
         default:
@@ -132,6 +182,8 @@ class _LoginPageState extends State<LoginPage> {
           return;
       }
 
+      if (!mounted) return;
+
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
@@ -139,11 +191,15 @@ class _LoginPageState extends State<LoginPage> {
         ),
       );
     } catch (e) {
+      debugPrint('LOGIN ERROR: $e');
+
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not connect to the server'),
+        SnackBar(
+          content: Text(
+            'Login failed: $e',
+          ),
         ),
       );
     } finally {
@@ -208,10 +264,13 @@ class _LoginPageState extends State<LoginPage> {
 
               const SizedBox(height: 8),
 
-              const Text('Login to continue to your account'),
+              const Text(
+                'Login to continue to your account',
+              ),
 
               const SizedBox(height: 35),
 
+              // PHONE NUMBER
               TextField(
                 controller: phoneController,
                 keyboardType: TextInputType.phone,
@@ -228,6 +287,7 @@ class _LoginPageState extends State<LoginPage> {
 
               const SizedBox(height: 18),
 
+              // PASSWORD
               TextField(
                 controller: passwordController,
                 obscureText: hidePassword,
@@ -256,6 +316,7 @@ class _LoginPageState extends State<LoginPage> {
 
               const SizedBox(height: 30),
 
+              // LOGIN BUTTON
               SizedBox(
                 width: double.infinity,
                 height: 52,
@@ -278,13 +339,19 @@ class _LoginPageState extends State<LoginPage> {
 
               const SizedBox(height: 20),
 
+              // REGISTER LINK
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Text("Don't have an account? "),
+                  const Text(
+                    "Don't have an account? ",
+                  ),
                   TextButton(
                     onPressed: () {
-                      Navigator.pushNamed(context, '/register');
+                      Navigator.pushNamed(
+                        context,
+                        '/register',
+                      );
                     },
                     child: Text(
                       'Register',
@@ -304,7 +371,7 @@ class _LoginPageState extends State<LoginPage> {
   }
 }
 
-// Temporary destination until the actual dashboards are connected.
+// TEMPORARY DESTINATION FOR CUSTOMER
 class RoleHomePage extends StatelessWidget {
   final String role;
 

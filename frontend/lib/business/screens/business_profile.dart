@@ -1,6 +1,9 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
 import '../../theme/business_theme.dart';
+import '../../authentication/screens/loginPage.dart';
 
 class BusinessProfile extends StatelessWidget {
   final Map<String, dynamic> profileData;
@@ -10,6 +13,9 @@ class BusinessProfile extends StatelessWidget {
     required this.profileData,
   });
 
+  final FlutterSecureStorage secureStorage =
+  const FlutterSecureStorage();
+
   String getValue(String key, {String fallback = 'Not provided'}) {
     final value = profileData[key]?.toString().trim();
 
@@ -18,6 +24,55 @@ class BusinessProfile extends StatelessWidget {
     }
 
     return value;
+  }
+
+  // LOGOUT FUNCTION
+  Future<void> _logout(BuildContext context) async {
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Logout'),
+          content: const Text(
+            'Are you sure you want to logout from your account?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: BusinessColors.primaryRed,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
+              child: const Text('Logout'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (shouldLogout != true) return;
+
+    // Clear saved login tokens
+    await secureStorage.delete(key: 'accessToken');
+    await secureStorage.delete(key: 'refreshToken');
+
+    if (!context.mounted) return;
+
+    // Return to Login and remove previous screens
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (context) => const LoginPage(),
+      ),
+          (route) => false,
+    );
   }
 
   @override
@@ -31,6 +86,7 @@ class BusinessProfile extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: BusinessColors.screenBackground,
+
       appBar: AppBar(
         backgroundColor: BusinessColors.headerBackground,
         elevation: 0,
@@ -45,13 +101,14 @@ class BusinessProfile extends StatelessWidget {
           color: BusinessColors.textPrimary,
         ),
       ),
+
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             const SizedBox(height: 15),
 
-            // Profile avatar
+            // PROFILE AVATAR
             CircleAvatar(
               radius: 45,
               backgroundColor: BusinessColors.primaryRed,
@@ -86,7 +143,7 @@ class BusinessProfile extends StatelessWidget {
 
             const SizedBox(height: 25),
 
-            // Profile information
+            // PROFILE INFORMATION
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(18),
@@ -151,6 +208,32 @@ class BusinessProfile extends StatelessWidget {
               ),
             ),
 
+            const SizedBox(height: 25),
+
+            // LOGOUT BUTTON
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton.icon(
+                onPressed: () => _logout(context),
+                icon: const Icon(Icons.logout),
+                label: const Text(
+                  'Logout',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: BusinessColors.primaryRed,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
+
             const SizedBox(height: 20),
           ],
         ),
@@ -158,6 +241,7 @@ class BusinessProfile extends StatelessWidget {
     );
   }
 
+  // PROFILE INFORMATION ITEM
   Widget _profileItem(
       IconData icon,
       String title,
