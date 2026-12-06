@@ -2,8 +2,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 
 import '../../theme/business_theme.dart';
 
@@ -15,21 +15,18 @@ class BusinessStock extends StatefulWidget {
 }
 
 class _BusinessStockState extends State<BusinessStock> {
-  final TextEditingController _searchController =
-  TextEditingController();
-
-  final FlutterSecureStorage secureStorage =
-  const FlutterSecureStorage();
+  final TextEditingController _searchController = TextEditingController();
+  final FlutterSecureStorage secureStorage = const FlutterSecureStorage();
 
   final String baseUrl = 'http://10.0.2.2:8000';
-
-  String _selectedCategory = 'All';
 
   final List<String> _categories = [
     'All',
     'Domestic',
     'Commercial',
   ];
+
+  String _selectedCategory = 'All';
 
   List<dynamic> stockItems = [];
 
@@ -53,9 +50,7 @@ class _BusinessStockState extends State<BusinessStock> {
     });
 
     try {
-      final token = await secureStorage.read(
-        key: 'accessToken',
-      );
+      final token = await secureStorage.read(key: 'accessToken');
 
       if (token == null || token.isEmpty) {
         throw Exception('Please login again.');
@@ -100,16 +95,15 @@ class _BusinessStockState extends State<BusinessStock> {
   }
 
   List<dynamic> get filteredStock {
+    final query = _searchController.text.toLowerCase();
+
     return stockItems.where((item) {
-      final brand =
-          item['brand']?.toString().toLowerCase() ?? '';
+      final brand = item['brand']?.toString().toLowerCase() ?? '';
 
       final dealerData = item['dealer'];
       final dealer = dealerData is Map
           ? dealerData['shop_name']?.toString().toLowerCase() ?? ''
           : '';
-
-      final query = _searchController.text.toLowerCase();
 
       final matchesSearch =
           brand.contains(query) || dealer.contains(query);
@@ -117,9 +111,8 @@ class _BusinessStockState extends State<BusinessStock> {
       final type =
           item['cylinder_type']?.toString().toUpperCase() ?? '';
 
-      final matchesCategory =
-          _selectedCategory == 'All' ||
-              type == _selectedCategory.toUpperCase();
+      final matchesCategory = _selectedCategory == 'All' ||
+          type == _selectedCategory.toUpperCase();
 
       return matchesSearch && matchesCategory;
     }).toList();
@@ -137,7 +130,6 @@ class _BusinessStockState extends State<BusinessStock> {
 
     return Scaffold(
       backgroundColor: BusinessColors.screenBackground,
-
       appBar: AppBar(
         automaticallyImplyLeading: false,
         elevation: 0,
@@ -157,7 +149,6 @@ class _BusinessStockState extends State<BusinessStock> {
           ),
         ],
       ),
-
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -171,16 +162,12 @@ class _BusinessStockState extends State<BusinessStock> {
                 color: BusinessColors.textPrimary,
               ),
             ),
-
             const SizedBox(height: 6),
-
             Text(
               'Browse domestic and commercial LPG products.',
               style: BusinessTypography.body,
             ),
-
             const SizedBox(height: 20),
-
             TextField(
               controller: _searchController,
               decoration: InputDecoration(
@@ -202,21 +189,16 @@ class _BusinessStockState extends State<BusinessStock> {
                 ),
               ),
             ),
-
             const SizedBox(height: 22),
-
             Text(
               'Categories',
               style: BusinessTypography.heading,
             ),
-
             const SizedBox(height: 12),
-
             Wrap(
               spacing: 10,
               children: _categories.map((category) {
-                final selected =
-                    _selectedCategory == category;
+                final selected = _selectedCategory == category;
 
                 return ChoiceChip(
                   label: Text(category),
@@ -236,9 +218,7 @@ class _BusinessStockState extends State<BusinessStock> {
                 );
               }).toList(),
             ),
-
             const SizedBox(height: 24),
-
             if (isLoading)
               const Center(
                 child: Padding(
@@ -246,7 +226,6 @@ class _BusinessStockState extends State<BusinessStock> {
                   child: CircularProgressIndicator(),
                 ),
               )
-
             else if (errorMessage != null)
               _buildMessage(
                 Icons.error_outline,
@@ -254,24 +233,21 @@ class _BusinessStockState extends State<BusinessStock> {
                 errorMessage!,
                 showRetry: true,
               )
-
             else if (items.isEmpty)
                 _buildMessage(
                   Icons.inventory_2_outlined,
                   'No Stock Found',
                   'No products match your search or selected category.',
                 )
-
               else ...[
                   Text(
                     '${items.length} Stock Records Available',
                     style: BusinessTypography.heading,
                   ),
-
                   const SizedBox(height: 14),
-
                   ...items.map((item) {
                     final brand = item['brand']?.toString() ?? 'Unknown';
+
                     final type = item['cylinder_type']
                         ?.toString()
                         .toUpperCase() ??
@@ -283,8 +259,7 @@ class _BusinessStockState extends State<BusinessStock> {
                     final dealerData = item['dealer'];
 
                     final dealerName = dealerData is Map
-                        ? dealerData['shop_name']?.toString() ??
-                        'Dealer'
+                        ? dealerData['shop_name']?.toString() ?? 'Dealer'
                         : 'Dealer #${dealerData ?? ''}';
 
                     return Container(
@@ -301,16 +276,14 @@ class _BusinessStockState extends State<BusinessStock> {
                       child: Row(
                         children: [
                           CircleAvatar(
-                            backgroundColor:
-                            BusinessColors.primaryRed.withOpacity(0.1),
+                            backgroundColor: BusinessColors.primaryRed
+                                .withValues(alpha: 0.1),
                             child: Icon(
                               Icons.propane_tank_outlined,
                               color: BusinessColors.primaryRed,
                             ),
                           ),
-
                           const SizedBox(width: 14),
-
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -323,16 +296,12 @@ class _BusinessStockState extends State<BusinessStock> {
                                     color: BusinessColors.textPrimary,
                                   ),
                                 ),
-
                                 const SizedBox(height: 5),
-
                                 Text(
                                   '$type Cylinder',
                                   style: BusinessTypography.body,
                                 ),
-
                                 const SizedBox(height: 4),
-
                                 Text(
                                   dealerName,
                                   style: TextStyle(
@@ -343,7 +312,6 @@ class _BusinessStockState extends State<BusinessStock> {
                               ],
                             ),
                           ),
-
                           Column(
                             children: [
                               Text(
@@ -394,9 +362,7 @@ class _BusinessStockState extends State<BusinessStock> {
             size: 42,
             color: BusinessColors.primaryRed,
           ),
-
           const SizedBox(height: 14),
-
           Text(
             title,
             style: TextStyle(
@@ -405,15 +371,12 @@ class _BusinessStockState extends State<BusinessStock> {
               color: BusinessColors.textPrimary,
             ),
           ),
-
           const SizedBox(height: 8),
-
           Text(
             message,
             textAlign: TextAlign.center,
             style: BusinessTypography.body,
           ),
-
           if (showRetry) ...[
             const SizedBox(height: 14),
             ElevatedButton(

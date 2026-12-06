@@ -2,11 +2,11 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 
-import '../../dealer/screens/dealerDashboard.dart';
 import '../../business/screens/business_dashboard.dart';
+import '../../dealer/screens/dealerDashboard.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -22,15 +22,14 @@ class _LoginPageState extends State<LoginPage> {
   final FlutterSecureStorage secureStorage =
   const FlutterSecureStorage();
 
-  final String baseUrl =
-      'http://10.0.2.2:8000';
-  final Color primaryColor = const Color(0xFFAD3636);
-  final Color darkColor = const Color(0xFF480708);
+  static const String baseUrl = 'http://10.0.2.2:8000';
+
+  static const Color primaryColor = Color(0xFFAD3636);
+  static const Color darkColor = Color(0xFF480708);
 
   bool hidePassword = true;
   bool isLoading = false;
 
-  // LOGIN FUNCTION
   Future<void> loginUser() async {
     if (phoneController.text.trim().isEmpty ||
         passwordController.text.isEmpty) {
@@ -49,7 +48,6 @@ class _LoginPageState extends State<LoginPage> {
     });
 
     try {
-      // STEP 1: REQUEST LOGIN TOKEN
       final tokenResponse = await http.post(
         Uri.parse('$baseUrl/api/token/'),
         headers: {
@@ -66,17 +64,13 @@ class _LoginPageState extends State<LoginPage> {
       if (tokenResponse.statusCode != 200) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text(
-              'Invalid phone number or password',
-            ),
+            content: Text('Invalid phone number or password'),
           ),
         );
         return;
       }
 
-      // STEP 2: GET ACCESS AND REFRESH TOKENS
-      final dynamic decodedToken =
-      jsonDecode(tokenResponse.body);
+      final decodedToken = jsonDecode(tokenResponse.body);
 
       if (decodedToken is! Map<String, dynamic> ||
           decodedToken['access'] == null ||
@@ -86,13 +80,9 @@ class _LoginPageState extends State<LoginPage> {
         );
       }
 
-      final String accessToken =
-      decodedToken['access'].toString();
+      final accessToken = decodedToken['access'].toString();
+      final refreshToken = decodedToken['refresh'].toString();
 
-      final String refreshToken =
-      decodedToken['refresh'].toString();
-
-      // STEP 3: SAVE TOKENS SECURELY
       await secureStorage.write(
         key: 'accessToken',
         value: accessToken,
@@ -103,7 +93,6 @@ class _LoginPageState extends State<LoginPage> {
         value: refreshToken,
       );
 
-      // STEP 4: GET USER PROFILE
       final profileResponse = await http.get(
         Uri.parse('$baseUrl/api/accounts/profile/'),
         headers: {
@@ -114,27 +103,20 @@ class _LoginPageState extends State<LoginPage> {
       if (!mounted) return;
 
       if (profileResponse.statusCode != 200) {
-        await secureStorage.deleteAll();
+        await secureStorage.delete(key: 'accessToken');
+        await secureStorage.delete(key: 'refreshToken');
 
         if (!mounted) return;
 
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text(
-              'Could not retrieve your profile',
-            ),
+            content: Text('Could not retrieve your profile'),
           ),
         );
         return;
       }
 
-      // STEP 5: READ PROFILE INFORMATION SAFELY
-      final dynamic decodedProfile =
-      jsonDecode(profileResponse.body);
-
-      debugPrint(
-        'PROFILE RESPONSE: ${profileResponse.body}',
-      );
+      final decodedProfile = jsonDecode(profileResponse.body);
 
       if (decodedProfile is! Map<String, dynamic>) {
         throw const FormatException(
@@ -142,18 +124,9 @@ class _LoginPageState extends State<LoginPage> {
         );
       }
 
-      final Map<String, dynamic> profileData =
-          decodedProfile;
+      final Map<String, dynamic> profileData = decodedProfile;
+      final String role = profileData['role']?.toString() ?? '';
 
-      final String role =
-          profileData['role']?.toString() ?? '';
-
-      debugPrint('USER ROLE: $role');
-      debugPrint(
-        'BUSINESS NAME: ${profileData['business_name']}',
-      );
-
-      // STEP 6: SEND USER TO THE CORRECT DASHBOARD
       Widget destination;
 
       switch (role) {
@@ -190,15 +163,15 @@ class _LoginPageState extends State<LoginPage> {
           builder: (context) => destination,
         ),
       );
-    } catch (e) {
-      debugPrint('LOGIN ERROR: $e');
+    } catch (error) {
+      debugPrint('Login error: $error');
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
+        const SnackBar(
           content: Text(
-            'Login failed: $e',
+            'Could not connect to the server. Please try again.',
           ),
         ),
       );
@@ -270,7 +243,6 @@ class _LoginPageState extends State<LoginPage> {
 
               const SizedBox(height: 35),
 
-              // PHONE NUMBER
               TextField(
                 controller: phoneController,
                 keyboardType: TextInputType.phone,
@@ -287,7 +259,6 @@ class _LoginPageState extends State<LoginPage> {
 
               const SizedBox(height: 18),
 
-              // PASSWORD
               TextField(
                 controller: passwordController,
                 obscureText: hidePassword,
@@ -316,7 +287,6 @@ class _LoginPageState extends State<LoginPage> {
 
               const SizedBox(height: 30),
 
-              // LOGIN BUTTON
               SizedBox(
                 width: double.infinity,
                 height: 52,
@@ -339,19 +309,13 @@ class _LoginPageState extends State<LoginPage> {
 
               const SizedBox(height: 20),
 
-              // REGISTER LINK
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Text(
-                    "Don't have an account? ",
-                  ),
+                  const Text("Don't have an account? "),
                   TextButton(
                     onPressed: () {
-                      Navigator.pushNamed(
-                        context,
-                        '/register',
-                      );
+                      Navigator.pushNamed(context, '/register');
                     },
                     child: Text(
                       'Register',
@@ -371,7 +335,7 @@ class _LoginPageState extends State<LoginPage> {
   }
 }
 
-// TEMPORARY DESTINATION FOR CUSTOMER
+// Temporary customer screen until Soni's dashboard is integrated.
 class RoleHomePage extends StatelessWidget {
   final String role;
 

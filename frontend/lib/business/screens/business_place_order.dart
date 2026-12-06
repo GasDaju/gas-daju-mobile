@@ -2,8 +2,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 
 import '../../theme/business_theme.dart';
 
@@ -15,9 +15,11 @@ class BusinessPlaceOrder extends StatefulWidget {
 }
 
 class _BusinessPlaceOrderState extends State<BusinessPlaceOrder> {
-  final _formKey = GlobalKey<FormState>();
-  final _quantityController = TextEditingController();
-  final _secureStorage = const FlutterSecureStorage();
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _quantityController =
+  TextEditingController();
+  final FlutterSecureStorage _secureStorage =
+  const FlutterSecureStorage();
 
   final String baseUrl = 'http://10.0.2.2:8000';
 
@@ -56,9 +58,11 @@ class _BusinessPlaceOrderState extends State<BusinessPlaceOrder> {
         return item;
       }
     }
+
     return null;
   }
 
+  // Get the dealer's name from the inventory information.
   String _dealerName(Map<String, dynamic> item) {
     final dealer = item['dealer'];
 
@@ -72,6 +76,7 @@ class _BusinessPlaceOrderState extends State<BusinessPlaceOrder> {
     return 'Dealer #$dealer';
   }
 
+  // Fetch available stock from the backend.
   Future<void> _fetchInventory() async {
     setState(() {
       _isLoading = true;
@@ -109,6 +114,7 @@ class _BusinessPlaceOrderState extends State<BusinessPlaceOrder> {
           _inventory = items;
           _isLoading = false;
 
+          // Clear the selection if it is no longer available.
           if (!_filteredInventory.any(
                 (item) => item['id'] == _selectedInventoryId,
           )) {
@@ -131,6 +137,7 @@ class _BusinessPlaceOrderState extends State<BusinessPlaceOrder> {
     }
   }
 
+  // Validate and submit the bulk order.
   Future<void> _submitOrder() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -138,14 +145,16 @@ class _BusinessPlaceOrderState extends State<BusinessPlaceOrder> {
 
     if (selectedItem == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select available stock.')),
+        const SnackBar(
+          content: Text('Please select available stock.'),
+        ),
       );
       return;
     }
 
     final quantity = int.parse(_quantityController.text.trim());
     final availableQuantity =
-    selectedItem['available_quantity'] as int;
+        int.tryParse(selectedItem['available_quantity'].toString()) ?? 0;
 
     if (quantity > availableQuantity) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -191,7 +200,9 @@ class _BusinessPlaceOrderState extends State<BusinessPlaceOrder> {
 
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Your bulk order was submitted successfully!'),
+            content: Text(
+              'Your bulk order was submitted successfully!',
+            ),
             backgroundColor: Colors.green,
           ),
         );
@@ -203,9 +214,10 @@ class _BusinessPlaceOrderState extends State<BusinessPlaceOrder> {
 
         try {
           final body = jsonDecode(response.body);
-          message = body is Map
-              ? body.values.first.toString()
-              : message;
+
+          if (body is Map && body.isNotEmpty) {
+            message = body.values.first.toString();
+          }
         } catch (_) {}
 
         throw Exception(message);
@@ -249,7 +261,9 @@ class _BusinessPlaceOrderState extends State<BusinessPlaceOrder> {
         ),
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+        child: CircularProgressIndicator(),
+      )
           : RefreshIndicator(
         onRefresh: _fetchInventory,
         child: SingleChildScrollView(
@@ -451,7 +465,8 @@ class _BusinessPlaceOrderState extends State<BusinessPlaceOrder> {
                   width: double.infinity,
                   height: 50,
                   child: ElevatedButton.icon(
-                    onPressed: _isSubmitting || _errorMessage != null
+                    onPressed:
+                    _isSubmitting || _errorMessage != null
                         ? null
                         : _submitOrder,
                     icon: _isSubmitting
@@ -463,7 +478,9 @@ class _BusinessPlaceOrderState extends State<BusinessPlaceOrder> {
                         color: Colors.white,
                       ),
                     )
-                        : const Icon(Icons.shopping_cart_outlined),
+                        : const Icon(
+                      Icons.shopping_cart_outlined,
+                    ),
                     label: Text(
                       _isSubmitting
                           ? 'Submitting...'
@@ -480,6 +497,7 @@ class _BusinessPlaceOrderState extends State<BusinessPlaceOrder> {
                 ),
 
                 const SizedBox(height: 12),
+
                 Text(
                   'Orders are submitted to the selected dealer based on available stock.',
                   textAlign: TextAlign.center,

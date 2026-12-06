@@ -1,7 +1,9 @@
 
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+
 import 'LoginPage.dart';
 
 class RegisterPage extends StatefulWidget {
@@ -14,7 +16,11 @@ class RegisterPage extends StatefulWidget {
 class _RegisterPageState extends State<RegisterPage> {
   String selectedRole = 'CUSTOMER';
 
-  final String baseUrl = 'http://10.0.2.2:8000';
+  static const String baseUrl = 'http://10.0.2.2:8000';
+
+  static const Color primaryColor = Color(0xFFAD3636);
+  static const Color darkColor = Color(0xFF480708);
+
   final businessNameController = TextEditingController();
   final nameController = TextEditingController();
   final phoneController = TextEditingController();
@@ -25,10 +31,6 @@ class _RegisterPageState extends State<RegisterPage> {
   bool hidePassword = true;
   bool isLoading = false;
 
-  final Color primaryColor = const Color(0xFFAD3636);
-  final Color darkColor = const Color(0xFF480708);
-
-  // Registration API
   Future<void> registerUser() async {
     if (nameController.text.trim().isEmpty ||
         phoneController.text.trim().isEmpty ||
@@ -38,12 +40,12 @@ class _RegisterPageState extends State<RegisterPage> {
         (selectedRole == 'BUSINESS' &&
             businessNameController.text.trim().isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill in all fields')),
+        const SnackBar(
+          content: Text('Please fill in all fields'),
+        ),
       );
       return;
     }
-
-    final url = Uri.parse('$baseUrl/api/accounts/register/');
 
     setState(() {
       isLoading = true;
@@ -51,7 +53,7 @@ class _RegisterPageState extends State<RegisterPage> {
 
     try {
       final response = await http.post(
-        url,
+        Uri.parse('$baseUrl/api/accounts/register/'),
         headers: {
           'Content-Type': 'application/json',
         },
@@ -75,8 +77,8 @@ class _RegisterPageState extends State<RegisterPage> {
         nameController.clear();
         phoneController.clear();
         emailController.clear();
-        locationController.clear();
         passwordController.clear();
+        locationController.clear();
 
         setState(() {
           selectedRole = 'CUSTOMER';
@@ -90,11 +92,15 @@ class _RegisterPageState extends State<RegisterPage> {
         );
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(response.body)),
+          SnackBar(
+            content: Text(response.body),
+          ),
         );
       }
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
+
+      debugPrint('Registration error: $error');
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -190,7 +196,6 @@ class _RegisterPageState extends State<RegisterPage> {
 
               const SizedBox(height: 25),
 
-              // Show Business Name only for Business accounts
               if (selectedRole == 'BUSINESS')
                 buildTextField(
                   'Business Name',
@@ -262,14 +267,14 @@ class _RegisterPageState extends State<RegisterPage> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => LoginPage(),
+                      builder: (context) => const LoginPage(),
                     ),
                   );
                 },
                 child: const Text(
                   'Already have an account? Login',
                   style: TextStyle(
-                    color: Color(0xFFAD3636),
+                    color: primaryColor,
                   ),
                 ),
               ),
@@ -281,7 +286,7 @@ class _RegisterPageState extends State<RegisterPage> {
   }
 
   Widget roleButton(String title, String role) {
-    bool isSelected = selectedRole == role;
+    final isSelected = selectedRole == role;
 
     return Expanded(
       child: Padding(
@@ -296,8 +301,9 @@ class _RegisterPageState extends State<RegisterPage> {
             backgroundColor: isSelected
                 ? primaryColor
                 : const Color(0xFFDCC8C8),
-            foregroundColor:
-            isSelected ? Colors.white : darkColor,
+            foregroundColor: isSelected
+                ? Colors.white
+                : darkColor,
             padding: const EdgeInsets.symmetric(vertical: 12),
           ),
           child: Text(

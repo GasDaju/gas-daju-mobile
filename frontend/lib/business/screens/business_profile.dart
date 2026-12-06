@@ -13,10 +13,9 @@ class BusinessProfile extends StatelessWidget {
     required this.profileData,
   });
 
-  final FlutterSecureStorage secureStorage =
-  const FlutterSecureStorage();
+  final FlutterSecureStorage secureStorage = const FlutterSecureStorage();
 
-  String getValue(String key, {String fallback = 'Not provided'}) {
+  String _getValue(String key, {String fallback = 'Not provided'}) {
     final value = profileData[key]?.toString().trim();
 
     if (value == null || value.isEmpty || value == 'null') {
@@ -26,7 +25,6 @@ class BusinessProfile extends StatelessWidget {
     return value;
   }
 
-  // LOGOUT FUNCTION
   Future<void> _logout(BuildContext context) async {
     final shouldLogout = await showDialog<bool>(
       context: context,
@@ -60,13 +58,12 @@ class BusinessProfile extends StatelessWidget {
 
     if (shouldLogout != true) return;
 
-    // Clear saved login tokens
+    // Remove saved login tokens before returning to the login screen.
     await secureStorage.delete(key: 'accessToken');
     await secureStorage.delete(key: 'refreshToken');
 
     if (!context.mounted) return;
 
-    // Return to Login and remove previous screens
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(
         builder: (context) => const LoginPage(),
@@ -77,16 +74,15 @@ class BusinessProfile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final businessName = getValue(
+    final businessName = _getValue(
       'business_name',
       fallback: 'Business Account',
     );
 
-    final ownerName = getValue('full_name');
+    final ownerName = _getValue('full_name');
 
     return Scaffold(
       backgroundColor: BusinessColors.screenBackground,
-
       appBar: AppBar(
         backgroundColor: BusinessColors.headerBackground,
         elevation: 0,
@@ -101,14 +97,11 @@ class BusinessProfile extends StatelessWidget {
           color: BusinessColors.textPrimary,
         ),
       ),
-
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             const SizedBox(height: 15),
-
-            // PROFILE AVATAR
             CircleAvatar(
               radius: 45,
               backgroundColor: BusinessColors.primaryRed,
@@ -118,9 +111,7 @@ class BusinessProfile extends StatelessWidget {
                 size: 45,
               ),
             ),
-
             const SizedBox(height: 12),
-
             Text(
               businessName,
               textAlign: TextAlign.center,
@@ -130,9 +121,7 @@ class BusinessProfile extends StatelessWidget {
                 color: BusinessColors.textPrimary,
               ),
             ),
-
             const SizedBox(height: 5),
-
             Text(
               'Business Account',
               style: TextStyle(
@@ -140,10 +129,7 @@ class BusinessProfile extends StatelessWidget {
                 color: BusinessColors.textSecondary,
               ),
             ),
-
             const SizedBox(height: 25),
-
-            // PROFILE INFORMATION
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(18),
@@ -165,52 +151,42 @@ class BusinessProfile extends StatelessWidget {
                       color: BusinessColors.textPrimary,
                     ),
                   ),
-
                   const SizedBox(height: 18),
-
                   _profileItem(
                     Icons.store,
                     'Business Name',
                     businessName,
                   ),
-
                   _profileItem(
                     Icons.person,
                     'Owner Name',
                     ownerName,
                   ),
-
                   _profileItem(
                     Icons.phone,
                     'Phone Number',
-                    getValue('phone_number'),
+                    _getValue('phone_number'),
                   ),
-
                   _profileItem(
                     Icons.email,
                     'Email Address',
-                    getValue('email'),
+                    _getValue('email'),
                   ),
-
                   _profileItem(
                     Icons.location_on,
                     'Location',
-                    getValue('location'),
+                    _getValue('location'),
                   ),
-
                   _profileItem(
                     Icons.verified_user,
                     'Account Type',
-                    getValue('role', fallback: 'BUSINESS'),
+                    _getValue('role', fallback: 'BUSINESS'),
                     showDivider: false,
                   ),
                 ],
               ),
             ),
-
             const SizedBox(height: 25),
-
-            // LOGOUT BUTTON
             SizedBox(
               width: double.infinity,
               height: 50,
@@ -233,7 +209,6 @@ class BusinessProfile extends StatelessWidget {
                 ),
               ),
             ),
-
             const SizedBox(height: 20),
           ],
         ),
@@ -241,7 +216,6 @@ class BusinessProfile extends StatelessWidget {
     );
   }
 
-  // PROFILE INFORMATION ITEM
   Widget _profileItem(
       IconData icon,
       String title,
@@ -258,9 +232,7 @@ class BusinessProfile extends StatelessWidget {
               color: BusinessColors.primaryRed,
               size: 22,
             ),
-
             const SizedBox(width: 14),
-
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -272,9 +244,7 @@ class BusinessProfile extends StatelessWidget {
                       color: BusinessColors.textSecondary,
                     ),
                   ),
-
                   const SizedBox(height: 4),
-
                   Text(
                     value,
                     style: TextStyle(
@@ -288,7 +258,6 @@ class BusinessProfile extends StatelessWidget {
             ),
           ],
         ),
-
         if (showDivider) ...[
           const SizedBox(height: 14),
           Divider(color: BusinessColors.cardBorder),

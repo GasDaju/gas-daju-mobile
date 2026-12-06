@@ -2,8 +2,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 
 import '../../theme/business_theme.dart';
 
@@ -15,10 +15,9 @@ class BusinessDealers extends StatefulWidget {
 }
 
 class _BusinessDealersState extends State<BusinessDealers> {
-  final TextEditingController _searchController =
-  TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
+  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
 
-  final _secureStorage = const FlutterSecureStorage();
   final String baseUrl = 'http://10.0.2.2:8000';
 
   List<Map<String, dynamic>> _dealers = [];
@@ -26,24 +25,6 @@ class _BusinessDealersState extends State<BusinessDealers> {
   bool _isLoading = true;
   String? _errorMessage;
   String _searchText = '';
-
-  List<Map<String, dynamic>> get _filteredDealers {
-    return _dealers.where((dealer) {
-      final shopName =
-      (dealer['shop_name'] ?? '').toString().toLowerCase();
-      final owner =
-      (dealer['owner_name'] ?? '').toString().toLowerCase();
-      final city =
-      (dealer['city'] ?? '').toString().toLowerCase();
-      final address =
-      (dealer['address'] ?? '').toString().toLowerCase();
-
-      return shopName.contains(_searchText) ||
-          owner.contains(_searchText) ||
-          city.contains(_searchText) ||
-          address.contains(_searchText);
-    }).toList();
-  }
 
   @override
   void initState() {
@@ -57,6 +38,7 @@ class _BusinessDealersState extends State<BusinessDealers> {
     super.dispose();
   }
 
+  // Fetch dealer information from the backend.
   Future<void> _fetchDealers() async {
     setState(() {
       _isLoading = true;
@@ -107,10 +89,27 @@ class _BusinessDealersState extends State<BusinessDealers> {
 
       setState(() {
         _isLoading = false;
-        _errorMessage =
-            e.toString().replaceFirst('Exception: ', '');
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
       });
     }
+  }
+
+  // Filter dealers by shop name, owner, city, or address.
+  List<Map<String, dynamic>> get _filteredDealers {
+    return _dealers.where((dealer) {
+      final shopName =
+      (dealer['shop_name'] ?? '').toString().toLowerCase();
+      final owner =
+      (dealer['owner_name'] ?? '').toString().toLowerCase();
+      final city = (dealer['city'] ?? '').toString().toLowerCase();
+      final address =
+      (dealer['address'] ?? '').toString().toLowerCase();
+
+      return shopName.contains(_searchText) ||
+          owner.contains(_searchText) ||
+          city.contains(_searchText) ||
+          address.contains(_searchText);
+    }).toList();
   }
 
   Widget _dealerCard(Map<String, dynamic> dealer) {
@@ -145,8 +144,7 @@ class _BusinessDealersState extends State<BusinessDealers> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      dealer['shop_name']?.toString() ??
-                          'Unnamed Dealer',
+                      dealer['shop_name']?.toString() ?? 'Unnamed Dealer',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,

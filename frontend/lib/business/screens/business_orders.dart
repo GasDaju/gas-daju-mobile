@@ -2,8 +2,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 
 import '../../theme/business_theme.dart';
 
@@ -15,7 +15,9 @@ class BusinessOrders extends StatefulWidget {
 }
 
 class _BusinessOrdersState extends State<BusinessOrders> {
-  final _secureStorage = const FlutterSecureStorage();
+  final FlutterSecureStorage _secureStorage =
+  const FlutterSecureStorage();
+
   final String baseUrl = 'http://10.0.2.2:8000';
 
   List<Map<String, dynamic>> _orders = [];
@@ -29,6 +31,7 @@ class _BusinessOrdersState extends State<BusinessOrders> {
     _fetchOrders();
   }
 
+  // Fetch the business's orders from the backend.
   Future<void> _fetchOrders() async {
     setState(() {
       _isLoading = true;
@@ -77,8 +80,7 @@ class _BusinessOrdersState extends State<BusinessOrders> {
 
       setState(() {
         _isLoading = false;
-        _errorMessage =
-            e.toString().replaceFirst('Exception: ', '');
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
       });
     }
   }
@@ -97,6 +99,7 @@ class _BusinessOrdersState extends State<BusinessOrders> {
     }
   }
 
+  // Convert the backend date into a readable local date and time.
   String _formatDate(dynamic dateValue) {
     if (dateValue == null) return 'Date unavailable';
 
@@ -159,39 +162,30 @@ class _BusinessOrdersState extends State<BusinessOrders> {
               ),
             ],
           ),
-
           const Divider(height: 24),
-
           _detailRow(
             Icons.inventory_2_outlined,
             'Inventory ID',
             '${order['inventory'] ?? '-'}',
           ),
-
           const SizedBox(height: 12),
-
           _detailRow(
             Icons.numbers,
             'Quantity',
             '${order['quantity'] ?? '-'} cylinders',
           ),
-
           const SizedBox(height: 12),
-
           _detailRow(
             Icons.store_outlined,
             'Dealer ID',
             '${order['dealer'] ?? '-'}',
           ),
-
           const SizedBox(height: 12),
-
           _detailRow(
             Icons.calendar_today_outlined,
             'Order Date',
             _formatDate(order['created_at']),
           ),
-
           if (order['notes'] != null &&
               order['notes'].toString().isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -277,6 +271,34 @@ class _BusinessOrdersState extends State<BusinessOrders> {
     );
   }
 
+  Widget _buildErrorState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.error_outline,
+              size: 50,
+              color: Colors.red,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _errorMessage!,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton(
+              onPressed: _fetchOrders,
+              child: const Text('Try Again'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -308,39 +330,12 @@ class _BusinessOrdersState extends State<BusinessOrders> {
         child: CircularProgressIndicator(),
       )
           : _errorMessage != null
-          ? Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.error_outline,
-                size: 50,
-                color: Colors.red,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                _errorMessage!,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              ElevatedButton(
-                onPressed: _fetchOrders,
-                child: const Text('Try Again'),
-              ),
-            ],
-          ),
-        ),
-      )
-          : _orders.isEmpty
-          ? RefreshIndicator(
-        onRefresh: _fetchOrders,
-        child: _buildEmptyState(),
-      )
+          ? _buildErrorState()
           : RefreshIndicator(
         onRefresh: _fetchOrders,
-        child: ListView(
+        child: _orders.isEmpty
+            ? _buildEmptyState()
+            : ListView(
           physics:
           const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),

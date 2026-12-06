@@ -2,16 +2,16 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 
-import '../widgets/business_header.dart';
-import 'business_profile.dart';
-import 'business_orders.dart';
-import 'business_dealers.dart';
-import 'business_stock.dart';
-import 'business_place_order.dart';
 import '../../theme/business_theme.dart';
+import '../widgets/business_header.dart';
+import 'business_dealers.dart';
+import 'business_orders.dart';
+import 'business_place_order.dart';
+import 'business_profile.dart';
+import 'business_stock.dart';
 
 class BusinessDashboard extends StatefulWidget {
   final Map<String, dynamic> profileData;
@@ -22,16 +22,16 @@ class BusinessDashboard extends StatefulWidget {
   });
 
   @override
-  State<BusinessDashboard> createState() =>
-      _BusinessDashboardState();
+  State<BusinessDashboard> createState() => _BusinessDashboardState();
 }
 
 class _BusinessDashboardState extends State<BusinessDashboard> {
+  static const String baseUrl = 'http://10.0.2.2:8000';
+
+  final FlutterSecureStorage _secureStorage =
+  const FlutterSecureStorage();
+
   int _selectedIndex = 0;
-
-  final _secureStorage = const FlutterSecureStorage();
-
-  final String baseUrl = 'http://10.0.2.2:8000';
 
   List<Map<String, dynamic>> _dashboardOrders = [];
 
@@ -44,7 +44,6 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
     _fetchDashboardOrders();
   }
 
-  // FETCH REAL ORDERS FROM BACKEND
   Future<void> _fetchDashboardOrders() async {
     if (mounted) {
       setState(() {
@@ -54,8 +53,9 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
     }
 
     try {
-      final token =
-      await _secureStorage.read(key: 'accessToken');
+      final token = await _secureStorage.read(
+        key: 'accessToken',
+      );
 
       if (token == null || token.isEmpty) {
         throw Exception('Please log in again.');
@@ -92,18 +92,17 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
       } else {
         throw Exception('Unable to load dashboard orders.');
       }
-    } catch (e) {
+    } catch (error) {
       if (!mounted) return;
 
       setState(() {
         _isLoadingOrders = false;
         _ordersError =
-            e.toString().replaceFirst('Exception: ', '');
+            error.toString().replaceFirst('Exception: ', '');
       });
     }
   }
 
-  // BUSINESS NAME
   String get businessName {
     final name =
     widget.profileData['business_name']?.toString().trim();
@@ -115,51 +114,47 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
     return name;
   }
 
-  // ORDER STATISTICS
   int get _pendingCount {
-    return _dashboardOrders.where((order) {
-      return order['status']?.toString().toUpperCase() ==
-          'PENDING';
-    }).length;
+    return _dashboardOrders
+        .where(
+          (order) =>
+      order['status']?.toString().toUpperCase() == 'PENDING',
+    )
+        .length;
   }
 
   int get _completedCount {
-    return _dashboardOrders.where((order) {
-      return order['status']?.toString().toUpperCase() ==
-          'COMPLETED';
-    }).length;
+    return _dashboardOrders
+        .where(
+          (order) =>
+      order['status']?.toString().toUpperCase() == 'COMPLETED',
+    )
+        .length;
   }
 
-  // SHOW MESSAGE
   void _showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
   }
 
-  // SELECT WHICH PAGE TO DISPLAY
   Widget _buildSelectedPage() {
     switch (_selectedIndex) {
       case 0:
         return _buildHomePage();
-
       case 1:
         return const BusinessDealers();
-
       case 2:
         return const BusinessOrders();
-
       case 3:
         return BusinessProfile(
           profileData: widget.profileData,
         );
-
       default:
         return _buildHomePage();
     }
   }
 
-  // MAIN HOME PAGE
   Widget _buildHomePage() {
     return SafeArea(
       child: RefreshIndicator(
@@ -172,26 +167,21 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
               BusinessHeader(
                 businessName: businessName,
               ),
-
               Padding(
-                padding:
-                const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 16),
 
-                    // SEARCH BAR
                     Row(
                       children: [
                         Expanded(
                           child: Container(
                             height: 48,
                             decoration: BoxDecoration(
-                              color:
-                              BusinessColors.cardBackground,
-                              borderRadius:
-                              BorderRadius.circular(12),
+                              color: BusinessColors.cardBackground,
+                              borderRadius: BorderRadius.circular(12),
                               border: Border.all(
                                 color: BusinessColors.cardBorder,
                               ),
@@ -202,33 +192,27 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                                 'Search dealers, stock or orders...',
                                 hintStyle: TextStyle(
                                   fontSize: 12,
-                                  color:
-                                  BusinessColors.textSecondary,
+                                  color: BusinessColors.textSecondary,
                                 ),
                                 prefixIcon: Icon(
                                   Icons.search,
-                                  color:
-                                  BusinessColors.textSecondary,
+                                  color: BusinessColors.textSecondary,
                                 ),
                                 border: InputBorder.none,
-                                contentPadding:
-                                EdgeInsets.symmetric(
+                                contentPadding: EdgeInsets.symmetric(
                                   vertical: 13,
                                 ),
                               ),
                             ),
                           ),
                         ),
-
                         const SizedBox(width: 8),
-
                         Container(
                           height: 48,
                           width: 48,
                           decoration: BoxDecoration(
                             color: BusinessColors.primaryRed,
-                            borderRadius:
-                            BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: BusinessColors.strongBorder,
                             ),
@@ -248,7 +232,6 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
 
                     const SizedBox(height: 20),
 
-                    // OVERVIEW
                     Text(
                       'Overview',
                       style: BusinessTypography.heading,
@@ -278,9 +261,7 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                             'Total Orders',
                             BusinessColors.textPrimary,
                           ),
-
                           _statDivider(),
-
                           _statItem(
                             _isLoadingOrders
                                 ? '-'
@@ -288,9 +269,7 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                             'Pending',
                             BusinessColors.primaryRed,
                           ),
-
                           _statDivider(),
-
                           _statItem(
                             _isLoadingOrders
                                 ? '-'
@@ -304,7 +283,6 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
 
                     const SizedBox(height: 22),
 
-                    // QUICK ACTIONS
                     Text(
                       'Quick Actions',
                       style: BusinessTypography.heading,
@@ -326,9 +304,7 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                             },
                           ),
                         ),
-
                         const SizedBox(width: 10),
-
                         Expanded(
                           child: _quickActionCard(
                             Icons.inventory_2_outlined,
@@ -368,9 +344,7 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                             },
                           ),
                         ),
-
                         const SizedBox(width: 10),
-
                         Expanded(
                           child: _quickActionCard(
                             Icons.local_shipping_outlined,
@@ -388,16 +362,13 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
 
                     const SizedBox(height: 22),
 
-                    // RECENT ORDERS HEADING
                     Row(
-                      mainAxisAlignment:
-                      MainAxisAlignment.spaceBetween,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
                           'Recent Orders',
                           style: BusinessTypography.heading,
                         ),
-
                         TextButton(
                           onPressed: () {
                             setState(() {
@@ -417,7 +388,6 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
 
                     const SizedBox(height: 4),
 
-                    // DYNAMIC RECENT ORDERS
                     _buildRecentOrders(),
 
                     const SizedBox(height: 20),
@@ -431,7 +401,6 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
     );
   }
 
-  // RECENT ORDERS WIDGET
   Widget _buildRecentOrders() {
     if (_isLoadingOrders) {
       return const Center(
@@ -485,7 +454,6 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
       );
     }
 
-    // SORT ORDERS BY DATE
     final recentOrders = [..._dashboardOrders];
 
     recentOrders.sort((a, b) {
@@ -501,16 +469,12 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
           .compareTo(dateA ?? DateTime(2000));
     });
 
-    // SHOW LATEST THREE ORDERS
     return Column(
       children: recentOrders.take(3).map((order) {
-        final status =
-            order['status']?.toString() ?? 'PENDING';
-
+        final status = order['status']?.toString() ?? 'PENDING';
         final upperStatus = status.toUpperCase();
 
-        final Color statusColor =
-        upperStatus == 'COMPLETED'
+        final Color statusColor = upperStatus == 'COMPLETED'
             ? Colors.blue
             : upperStatus == 'REJECTED' ||
             upperStatus == 'CANCELLED'
@@ -537,9 +501,7 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                 color: BusinessColors.primaryRed,
                 size: 25,
               ),
-
               const SizedBox(width: 12),
-
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -551,9 +513,7 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                         color: BusinessColors.textPrimary,
                       ),
                     ),
-
                     const SizedBox(height: 4),
-
                     Text(
                       '${order['quantity'] ?? '-'} cylinders',
                       style: BusinessTypography.body,
@@ -561,7 +521,6 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                   ],
                 ),
               ),
-
               Text(
                 status,
                 style: TextStyle(
@@ -577,7 +536,6 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
     );
   }
 
-  // STATISTICS ITEM
   Widget _statItem(
       String number,
       String label,
@@ -594,9 +552,7 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
               color: numberColor,
             ),
           ),
-
           const SizedBox(height: 3),
-
           Text(
             label,
             textAlign: TextAlign.center,
@@ -607,7 +563,6 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
     );
   }
 
-  // STATISTICS DIVIDER
   Widget _statDivider() {
     return Container(
       height: 45,
@@ -616,7 +571,6 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
     );
   }
 
-  // QUICK ACTION CARD
   Widget _quickActionCard(
       IconData icon,
       String title,
@@ -644,9 +598,7 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
               size: 25,
               color: BusinessColors.primaryRed,
             ),
-
             const Spacer(),
-
             Text(
               title,
               maxLines: 1,
@@ -657,9 +609,7 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                 color: BusinessColors.textPrimary,
               ),
             ),
-
             const SizedBox(height: 2),
-
             Text(
               subtitle,
               maxLines: 2,
@@ -675,15 +625,11 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
     );
   }
 
-  // MAIN BUILD
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: BusinessColors.screenBackground,
-
       body: _buildSelectedPage(),
-
-      // BOTTOM NAVIGATION
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _selectedIndex,
         type: BottomNavigationBarType.fixed,
@@ -697,8 +643,6 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
         unselectedLabelStyle: const TextStyle(
           fontSize: 11,
         ),
-
-        // REFRESH ORDERS WHENEVER HOME IS SELECTED
         onTap: (index) {
           setState(() {
             _selectedIndex = index;
@@ -708,24 +652,20 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
             _fetchDashboardOrders();
           }
         },
-
         items: const [
           BottomNavigationBarItem(
             icon: Icon(Icons.home_outlined),
             activeIcon: Icon(Icons.home),
             label: 'Home',
           ),
-
           BottomNavigationBarItem(
             icon: Icon(Icons.store_outlined),
             label: 'Dealers',
           ),
-
           BottomNavigationBarItem(
             icon: Icon(Icons.receipt_long_outlined),
             label: 'Orders',
           ),
-
           BottomNavigationBarItem(
             icon: Icon(Icons.person_outline),
             label: 'Profile',
