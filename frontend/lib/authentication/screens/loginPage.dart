@@ -1,9 +1,12 @@
+
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 
+import '../../business/screens/business_dashboard.dart';
 import '../../dealer/screens/dealerDashboard.dart';
 import '../../dealer/screens/depotSetup.dart';
 
@@ -21,10 +24,12 @@ class _LoginPageState extends State<LoginPage> {
   final FlutterSecureStorage secureStorage =
   const FlutterSecureStorage();
 
-  final String baseUrl = 'https://gas-daju-backend.onrender.com';
+  // Deployed Django backend
+  static const String baseUrl =
+      'https://gas-daju-backend.onrender.com';
 
-  final Color primaryColor = const Color(0xFFAD3636);
-  final Color darkColor = const Color(0xFF480708);
+  static const Color primaryColor = Color(0xFFAD3636);
+  static const Color darkColor = Color(0xFF480708);
 
   bool hidePassword = true;
   bool isLoading = false;
@@ -34,7 +39,9 @@ class _LoginPageState extends State<LoginPage> {
         passwordController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please enter your phone number and password'),
+          content: Text(
+            'Please enter your phone number and password',
+          ),
         ),
       );
       return;
@@ -45,7 +52,7 @@ class _LoginPageState extends State<LoginPage> {
     });
 
     try {
-      // Step 1: Request JWT tokens from Django.
+      // STEP 1: Authenticate user
       final tokenResponse = await http.post(
         Uri.parse('$baseUrl/api/token/'),
         headers: {
@@ -68,12 +75,21 @@ class _LoginPageState extends State<LoginPage> {
         return;
       }
 
-      final tokenData = jsonDecode(tokenResponse.body);
+      // STEP 2: Decode JWT response
+      final decodedToken = jsonDecode(tokenResponse.body);
 
-      final String accessToken = tokenData['access'];
-      final String refreshToken = tokenData['refresh'];
+      if (decodedToken is! Map<String, dynamic> ||
+          decodedToken['access'] == null ||
+          decodedToken['refresh'] == null) {
+        throw const FormatException(
+          'Invalid token response from server',
+        );
+      }
 
-      // Step 2: Save tokens securely.
+      final accessToken = decodedToken['access'].toString();
+      final refreshToken = decodedToken['refresh'].toString();
+
+      // STEP 3: Store tokens securely
       await secureStorage.write(
         key: 'accessToken',
         value: accessToken,
@@ -84,7 +100,7 @@ class _LoginPageState extends State<LoginPage> {
         value: refreshToken,
       );
 
-      // Step 3: Get the logged-in user's profile.
+      // STEP 4: Fetch logged-in user's profile
       final profileResponse = await http.get(
         Uri.parse('$baseUrl/api/accounts/profile/'),
         headers: {
@@ -95,7 +111,10 @@ class _LoginPageState extends State<LoginPage> {
       if (!mounted) return;
 
       if (profileResponse.statusCode != 200) {
-        await secureStorage.deleteAll();
+        await secureStorage.delete(key: 'accessToken');
+        await secureStorage.delete(key: 'refreshToken');
+
+        if (!mounted) return;
 
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -105,20 +124,31 @@ class _LoginPageState extends State<LoginPage> {
         return;
       }
 
-      // final profileData = jsonDecode(profileResponse.body);
-      // final String role = profileData['role'];
+      // STEP 5: Decode and validate profile response
+      final decodedProfile = jsonDecode(profileResponse.body);
 
-      final profileData = jsonDecode(profileResponse.body);
-      debugPrint ('Profiile Data: $profileData');
+      if (decodedProfile is! Map<String, dynamic>) {
+        throw const FormatException(
+          'Invalid profile response from server',
+        );
+      }
 
-      final String role = profileData['role'];
+      final Map<String, dynamic> profileData = decodedProfile;
 
-      // Step 4: Navigate according to the user's role.
+      debugPrint('Profile Data: $profileData');
+
+      final String role =
+          profileData['role']?.toString() ?? '';
+
+      debugPrint('Logged in user role: $role');
+
+      // STEP 6: Navigate according to user role
       Widget destination;
 
       switch (role) {
         case 'DEALER':
 
+        // Check whether dealer has already created depot profile
           final depotResponse = await http.get(
             Uri.parse('$baseUrl/api/dealers/profile/'),
             headers: {
@@ -129,16 +159,17 @@ class _LoginPageState extends State<LoginPage> {
           if (!mounted) return;
 
           if (depotResponse.statusCode == 200) {
-            // Depot profile already exists
-            destination = dealerDashboard(profileData: profileData);
+            destination = dealerDashboard(
+              profileData: profileData,
+            );
           } else if (depotResponse.statusCode == 404) {
-            // Depot profile has not been created
             destination = DepotSetup();
           } else {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  'Could not check depot profile (${depotResponse.statusCode})',
+                  'Could not check depot profile '
+                      '(${depotResponse.statusCode})',
                 ),
               ),
             );
@@ -148,11 +179,15 @@ class _LoginPageState extends State<LoginPage> {
           break;
 
         case 'BUSINESS':
-          destination = const RoleHomePage(role: 'BUSINESS');
+          destination = BusinessDashboard(
+            profileData: profileData,
+          );
           break;
 
         case 'CUSTOMER':
-          destination = const RoleHomePage(role: 'CUSTOMER');
+          destination = const RoleHomePage(
+            role: 'CUSTOMER',
+          );
           break;
 
         default:
@@ -164,20 +199,29 @@ class _LoginPageState extends State<LoginPage> {
           return;
       }
 
+      // STEP 7: Open the correct dashboard
+      if (!mounted) return;
+
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
           builder: (context) => destination,
         ),
       );
-    } catch (e) {
+
+    } catch (error) {
+      debugPrint('Login error: $error');
+
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Could not connect to the server'),
+          content: Text(
+            'Could not connect to the server. Please try again.',
+          ),
         ),
       );
+
     } finally {
       if (mounted) {
         setState(() {
@@ -240,7 +284,9 @@ class _LoginPageState extends State<LoginPage> {
 
               const SizedBox(height: 8),
 
-              const Text('Login to continue to your account'),
+              const Text(
+                'Login to continue to your account',
+              ),
 
               const SizedBox(height: 35),
 
@@ -336,7 +382,8 @@ class _LoginPageState extends State<LoginPage> {
   }
 }
 
-// Temporary destination until the actual dashboards are connected.
+// Temporary customer screen until the actual customer dashboard
+// is connected.
 class RoleHomePage extends StatelessWidget {
   final String role;
 

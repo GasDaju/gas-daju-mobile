@@ -1,26 +1,37 @@
 import 'package:flutter/material.dart';
-import '../../theme/business_theme.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../theme/business_theme.dart';
 
 class BusinessHeader extends StatelessWidget {
-  const BusinessHeader ({super.key});
+  final String businessName;
+
+  const BusinessHeader({
+    super.key,
+    required this.businessName,
+  });
 
   @override
-  Widget build(BuildContext context){
+  Widget build(BuildContext context) {
+    final String displayName = businessName.trim().isNotEmpty
+        ? businessName.trim()
+        : 'Business Account';
+
     return Container(
       color: BusinessColors.headerBackground,
       padding: const EdgeInsets.all(16),
-      child:Column(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-
           Row(
             children: [
               // Profile picture
               CircleAvatar(
                 radius: 22,
                 backgroundColor: BusinessColors.cardBorder,
-                child: const Icon(Icons.person, color: Colors.black54),
+                child: const Icon(
+                  Icons.person,
+                  color: Colors.black54,
+                ),
               ),
 
               const SizedBox(width: 10),
@@ -100,10 +111,8 @@ class BusinessHeader extends StatelessWidget {
                   color: Colors.white,
                 ),
               ),
-
             ],
           ),
-
 
           const SizedBox(height: 12),
 
@@ -117,7 +126,9 @@ class BusinessHeader extends StatelessWidget {
           ),
 
           Text(
-            'Himalayan Business House',
+            displayName,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: GoogleFonts.kadwa(
               fontSize: 19,
               fontWeight: FontWeight.w700,
@@ -132,14 +143,8 @@ class BusinessHeader extends StatelessWidget {
               color: BusinessColors.textSecondary,
             ),
           ),
-
-
-
-
-
         ],
       ),
     );
   }
-
 }

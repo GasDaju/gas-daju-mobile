@@ -1,10 +1,7 @@
 
 import 'package:flutter/material.dart';
-
-import 'authentication/screens/loginPage.dart';
 import 'authentication/screens/registerPage.dart';
 import 'splash/splashScreen.dart';
-import 'business/screens/business_dashboard.dart';
 
 void main() {
   runApp(const GasDaju());

@@ -1,9 +1,12 @@
+
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'LoginPage.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
+
+import 'LoginPage.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -14,8 +17,14 @@ class RegisterPage extends StatefulWidget {
 
 class _RegisterPageState extends State<RegisterPage> {
   String selectedRole = 'CUSTOMER';
-  final String baseUrl= 'https://gas-daju-backend.onrender.com';
 
+  static const String baseUrl =
+      'https://gas-daju-backend.onrender.com';
+
+  static const Color primaryColor = Color(0xFFAD3636);
+  static const Color darkColor = Color(0xFF480708);
+
+  final businessNameController = TextEditingController();
   final nameController = TextEditingController();
   final phoneController = TextEditingController();
   final emailController = TextEditingController();
@@ -30,39 +39,56 @@ class _RegisterPageState extends State<RegisterPage> {
     setState(() {
       isGettingLocation = true;
     });
+
     try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      bool serviceEnabled =
+      await Geolocator.isLocationServiceEnabled();
 
       if (!serviceEnabled) {
+        if (!mounted) return;
+
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please enable GPS')),
+          const SnackBar(
+            content: Text('Please enable GPS'),
+          ),
         );
         return;
       }
 
-      LocationPermission permission = await Geolocator.checkPermission();
+      LocationPermission permission =
+      await Geolocator.checkPermission();
 
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
       }
+
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
+        if (!mounted) return;
+
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Location permission denied')),
+          const SnackBar(
+            content: Text('Location permission denied'),
+          ),
         );
         return;
       }
+
       Position position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
         ),
       );
-      final geocoding = Geocoding();
+
+      final Geocoding geocoding = Geocoding();
+
       List<Placemark> placemarks =
-          await geocoding.placemarkFromCoordinates(
+      await geocoding.placemarkFromCoordinates(
         position.latitude,
         position.longitude,
       );
+
+      if (!mounted) return;
 
       if (placemarks.isNotEmpty) {
         Placemark place = placemarks.first;
@@ -72,73 +98,80 @@ class _RegisterPageState extends State<RegisterPage> {
           place.subLocality,
           place.locality,
           place.administrativeArea,
-        ].where((element) => element != null).join(', ');
+        ].where((element) =>
+        element != null && element.isNotEmpty).join(', ');
 
         locationController.text = address.isNotEmpty
             ? address
             : '${position.latitude}, ${position.longitude}';
       }
     } catch (e) {
+      if (!mounted) return;
+
       debugPrint('LOCATION ERROR: $e');
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Location error: $e')),
+        SnackBar(
+          content: Text('Location error: $e'),
+        ),
       );
     } finally {
-      setState(() {
-        isGettingLocation = false;
-      });
+      if (mounted) {
+        setState(() {
+          isGettingLocation = false;
+        });
+      }
     }
   }
 
-  final Color primaryColor = const Color(0xFFAD3636);
-  final Color darkColor = const Color(0xFF480708);
-
-  //Registration API
-
   Future<void> registerUser() async {
-
-    if (nameController.text.isEmpty ||
-        phoneController.text.isEmpty ||
-        emailController.text.isEmpty ||
+    if (nameController.text.trim().isEmpty ||
+        phoneController.text.trim().isEmpty ||
+        emailController.text.trim().isEmpty ||
         passwordController.text.isEmpty ||
-        locationController.text.isEmpty ||
-        selectedRole.isEmpty) {
-
+        locationController.text.trim().isEmpty ||
+        (selectedRole == 'BUSINESS' &&
+            businessNameController.text.trim().isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill in all fields')),
+        const SnackBar(
+          content: Text('Please fill in all fields'),
+        ),
       );
       return;
     }
-    var url = Uri.parse('$baseUrl/api/accounts/register/');
 
     setState(() {
       isLoading = true;
     });
 
     try {
-      var response = await http.post(
-        url,
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/accounts/register/'),
         headers: {
           'Content-Type': 'application/json',
         },
         body: jsonEncode({
-          'full_name': nameController.text,
-          'phone_number': phoneController.text,
-          'email': emailController.text,
-          'location': locationController.text,
+          'full_name': nameController.text.trim(),
+          'business_name': selectedRole == 'BUSINESS'
+              ? businessNameController.text.trim()
+              : null,
+          'phone_number': phoneController.text.trim(),
+          'email': emailController.text.trim(),
+          'location': locationController.text.trim(),
           'password': passwordController.text,
           'role': selectedRole,
         }),
       );
+
       if (!mounted) return;
 
       if (response.statusCode == 201) {
+        businessNameController.clear();
         nameController.clear();
         phoneController.clear();
         emailController.clear();
-        locationController.clear();
         passwordController.clear();
+        locationController.clear();
 
         setState(() {
           selectedRole = 'CUSTOMER';
@@ -150,27 +183,46 @@ class _RegisterPageState extends State<RegisterPage> {
             content: Text('Registration successful'),
           ),
         );
-      }
-      else {
+      } else {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(response.body)),
+          SnackBar(
+            content: Text(response.body),
+          ),
         );
       }
-    }
-    catch (e) {
+    } catch (error) {
       if (!mounted) return;
+
+      debugPrint('Registration error: $error');
+
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not connect to the server.')),
+        const SnackBar(
+          content: Text('Could not connect to the server.'),
+        ),
       );
-    }
-    finally {
-      setState(() {
-        isLoading = false;
-      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
     }
   }
+
   @override
-    Widget build(BuildContext context){
+  void dispose() {
+    businessNameController.dispose();
+    nameController.dispose();
+    phoneController.dispose();
+    emailController.dispose();
+    passwordController.dispose();
+    locationController.dispose();
+
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF5F0F0),
       body: SafeArea(
@@ -203,6 +255,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 'ग्यास चाहियो? दाजुलाई सोध!',
                 style: TextStyle(fontSize: 14),
               ),
+
               const SizedBox(height: 15),
 
               Text(
@@ -214,9 +267,12 @@ class _RegisterPageState extends State<RegisterPage> {
                 ),
               ),
 
-              const SizedBox(height:8),
+              const SizedBox(height: 8),
 
-              const Text('Create your account to get started'),
+              const Text(
+                'Create your account to get started',
+              ),
+
               const SizedBox(height: 25),
 
               Container(
@@ -230,16 +286,28 @@ class _RegisterPageState extends State<RegisterPage> {
                     roleButton('Household', 'CUSTOMER'),
                     roleButton('Business', 'BUSINESS'),
                     roleButton('LPG Dealer', 'DEALER'),
-
                   ],
                 ),
               ),
 
               const SizedBox(height: 25),
 
-              buildTextField('Name', nameController),
+              if (selectedRole == 'BUSINESS')
+                buildTextField(
+                  'Business Name',
+                  businessNameController,
+                ),
+
+              buildTextField(
+                selectedRole == 'BUSINESS'
+                    ? "Contact Person's Name"
+                    : 'Name',
+                nameController,
+              ),
+
               buildTextField('Phone', phoneController),
               buildTextField('Email', emailController),
+
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: TextField(
@@ -248,7 +316,8 @@ class _RegisterPageState extends State<RegisterPage> {
                   enabled: !isLoading,
                   decoration: InputDecoration(
                     labelText: 'Location',
-                    hintText: 'Tap the location icon to get GPS location',
+                    hintText:
+                    'Tap the location icon to get GPS location',
                     filled: true,
                     fillColor: Colors.white,
                     prefixIcon: const Icon(Icons.location_on),
@@ -256,7 +325,8 @@ class _RegisterPageState extends State<RegisterPage> {
                       icon: isGettingLocation
                           ? const CircularProgressIndicator()
                           : const Icon(Icons.my_location),
-                      onPressed: isLoading || isGettingLocation
+                      onPressed:
+                      isLoading || isGettingLocation
                           ? null
                           : getCurrentLocation,
                     ),
@@ -281,13 +351,12 @@ class _RegisterPageState extends State<RegisterPage> {
                   suffixIcon: IconButton(
                     icon: Icon(
                       hidePassword
-                        ?Icons.visibility_off
-                          :Icons.visibility,
+                          ? Icons.visibility_off
+                          : Icons.visibility,
                     ),
-                    onPressed: (){
-                      setState((){
+                    onPressed: () {
+                      setState(() {
                         hidePassword = !hidePassword;
-
                       });
                     },
                   ),
@@ -306,81 +375,90 @@ class _RegisterPageState extends State<RegisterPage> {
                     foregroundColor: Colors.white,
                   ),
                   child: isLoading
-                      ? const CircularProgressIndicator(color : Colors.white)
+                      ? const CircularProgressIndicator(
+                    color: Colors.white,
+                  )
                       : const Text(
                     'Create Account',
                     style: TextStyle(fontSize: 17),
                   ),
                 ),
-
               ),
+
               const SizedBox(height: 10),
+
               TextButton(
-                onPressed: (){
+                onPressed: () {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => LoginPage(),
+                      builder: (context) => const LoginPage(),
                     ),
                   );
                 },
                 child: const Text(
                   'Already have an account? Login',
                   style: TextStyle(
-                    color: Color(0xFFAD3636),
+                    color: primaryColor,
+                  ),
                 ),
-              ),
               ),
             ],
           ),
-        )
+        ),
       ),
     );
   }
+
   Widget roleButton(String title, String role) {
-    bool isSelected = selectedRole == role;
+    final isSelected = selectedRole == role;
 
     return Expanded(
       child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3),
-          child: ElevatedButton(
-            onPressed: isLoading ? null : () {
-              setState(() {
-                selectedRole = role;
-              });
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor:
-                isSelected ? primaryColor: const Color(0xFFDCC8C8),
-              foregroundColor: isSelected ? Colors.white : darkColor,
-              padding: const EdgeInsets.symmetric(vertical: 12),
-            ),
-            child: Text(
-              title,
-              style: const TextStyle(fontSize: 12),
-            ),
+        padding: const EdgeInsets.symmetric(horizontal: 3),
+        child: ElevatedButton(
+          onPressed: isLoading
+              ? null
+              : () {
+            setState(() {
+              selectedRole = role;
+            });
+          },
+          style: ElevatedButton.styleFrom(
+            backgroundColor: isSelected
+                ? primaryColor
+                : const Color(0xFFDCC8C8),
+            foregroundColor:
+            isSelected ? Colors.white : darkColor,
+            padding: const EdgeInsets.symmetric(vertical: 12),
           ),
+          child: Text(
+            title,
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
       ),
     );
   }
+
   Widget buildTextField(
       String label,
       TextEditingController controller,
-      ){
+      ) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
-        child: TextField(
-          controller: controller,
-          enabled: !isLoading,
-          decoration: InputDecoration(
-            labelText: label,
-            filled: true,
-            fillColor: Colors.white,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
+      child: TextField(
+        controller: controller,
+        enabled: !isLoading,
+        decoration: InputDecoration(
+          labelText: label,
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
           ),
         ),
-        ),
+      ),
     );
   }
 }
