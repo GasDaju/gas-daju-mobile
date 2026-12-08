@@ -5,106 +5,431 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
-import '../../theme/business_theme.dart';
-
 class BusinessOrders extends StatefulWidget {
-  const BusinessOrders({super.key});
+  final VoidCallback? onBack;
+  final Map<String, dynamic>? profileData;
+
+  const BusinessOrders({
+    super.key,
+    this.onBack,
+    this.profileData,
+  });
 
   @override
   State<BusinessOrders> createState() => _BusinessOrdersState();
 }
 
 class _BusinessOrdersState extends State<BusinessOrders> {
-  final FlutterSecureStorage _secureStorage =
+  final FlutterSecureStorage storage =
   const FlutterSecureStorage();
 
-  final String baseUrl = 'http://10.0.2.2:8000';
+  final String baseUrl =
+      'https://gas-daju-backend.onrender.com';
 
-  List<Map<String, dynamic>> _orders = [];
+  final Color primaryColor = const Color(0xFFAD3636);
+  final Color darkColor = const Color(0xFF480708);
+  final Color backgroundColor = const Color(0xFFF5F0F0);
 
-  bool _isLoading = true;
-  String? _errorMessage;
+  List<Map<String, dynamic>> orders = [];
+
+  bool isLoading = true;
+  String? errorMessage;
+
+  String selectedStatus = 'ALL';
+  String searchQuery = '';
+
+  final TextEditingController searchController =
+  TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    _fetchOrders();
+    fetchOrders();
   }
 
-  // Fetch the business's orders from the backend.
-  Future<void> _fetchOrders() async {
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
+  }
+
+  // GET ACCESS TOKEN
+
+  Future<String?> getAccessToken() async {
+    return await storage.read(key: 'accessToken');
+  }
+
+  // REFRESH ACCESS TOKEN
+
+  Future<String?> refreshAccessToken() async {
+    try {
+      final refreshToken =
+      await storage.read(key: 'refreshToken');
+
+      if (refreshToken == null || refreshToken.isEmpty) {
+        return null;
+      }
+
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/token/refresh/'),
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'refresh': refreshToken,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final newToken = data['access']?.toString();
+
+        if (newToken != null && newToken.isNotEmpty) {
+          await storage.write(
+            key: 'accessToken',
+            value: newToken,
+          );
+
+          return newToken;
+        }
+      }
+
+      debugPrint(
+        'Token refresh failed: ${response.statusCode}',
+      );
+      debugPrint(response.body);
+
+      return null;
+    } catch (e) {
+      debugPrint('Token refresh error: $e');
+      return null;
+    }
+  }
+
+  // GET ORDERS
+
+  Future<http.Response> getOrders(String token) {
+    return http.get(
+      Uri.parse('$baseUrl/api/orders/customer/'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+    );
+  }
+
+  // FETCH ORDERS
+
+  Future<void> fetchOrders() async {
+    if (!mounted) return;
+
     setState(() {
-      _isLoading = true;
-      _errorMessage = null;
+      isLoading = true;
+      errorMessage = null;
     });
 
     try {
-      final token = await _secureStorage.read(key: 'accessToken');
+      String? token = await getAccessToken();
 
       if (token == null || token.isEmpty) {
-        throw Exception('Please log in again.');
+        throw Exception(
+          'No access token found. Please log in again.',
+        );
       }
 
-      final response = await http.get(
-        Uri.parse('$baseUrl/api/orders/customer/'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
+      http.Response response = await getOrders(token);
+
+      if (response.statusCode == 401) {
+        debugPrint('ACCESS TOKEN EXPIRED: 401');
+
+        final newToken = await refreshAccessToken();
+
+        if (newToken == null) {
+          throw Exception(
+            'Your session has expired. Please log in again.',
+          );
+        }
+
+        response = await getOrders(newToken);
+      }
+
+      debugPrint(
+        'BUSINESS ORDERS STATUS: ${response.statusCode}',
       );
 
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
 
-        final List<dynamic> records =
-        decoded is List ? decoded : decoded['results'] ?? [];
+        final List<dynamic> records = decoded is List
+            ? decoded
+            : decoded is Map && decoded['results'] is List
+            ? decoded['results']
+            : [];
 
-        final orders = records
-            .map((item) => Map<String, dynamic>.from(item))
+        final loadedOrders = records
+            .map(
+              (item) => Map<String, dynamic>.from(item),
+        )
             .toList();
 
         if (!mounted) return;
 
         setState(() {
-          _orders = orders;
-          _isLoading = false;
+          orders = loadedOrders;
+          isLoading = false;
+          errorMessage = null;
         });
-      } else if (response.statusCode == 401 ||
-          response.statusCode == 403) {
-        throw Exception('Session expired. Please log in again.');
+      } else if (response.statusCode == 403) {
+        throw Exception(
+          'Your Business account does not have permission '
+              'to access this orders endpoint.',
+        );
       } else {
-        throw Exception('Unable to load your orders.');
+        debugPrint(response.body);
+
+        throw Exception(
+          'Unable to load orders. Error code: '
+              '${response.statusCode}',
+        );
       }
     } catch (e) {
       if (!mounted) return;
 
       setState(() {
-        _isLoading = false;
-        _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        isLoading = false;
+        errorMessage = e.toString().replaceFirst(
+          'Exception: ',
+          '',
+        );
       });
     }
   }
 
-  Color _statusColor(String status) {
+  // BUSINESS HEADER - DEALER STYLE
+
+  Widget buildHeader() {
+    final username =
+        widget.profileData?['username'] ??
+            widget.profileData?['business_name'] ??
+            'Business';
+
+    final location =
+        widget.profileData?['location'] ??
+            'Location unavailable';
+
+    return Container(
+      color: const Color(0xFFFFF7F7),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 18,
+        vertical: 18,
+      ),
+      child: Row(
+        children: [
+          // BACK BUTTON
+
+          GestureDetector(
+            onTap: () {
+              if (widget.onBack != null) {
+                widget.onBack!();
+              } else {
+                Navigator.pop(context);
+              }
+            },
+            child: Container(
+              height: 34,
+              width: 34,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: primaryColor,
+                ),
+              ),
+              child: Icon(
+                Icons.arrow_back_ios_new,
+                size: 17,
+                color: darkColor,
+              ),
+            ),
+          ),
+
+          const SizedBox(width: 10),
+
+          // BUSINESS PROFILE ICON
+
+          CircleAvatar(
+            radius: 20,
+            backgroundColor: Colors.white,
+            child: Icon(
+              Icons.business,
+              color: primaryColor,
+              size: 23,
+            ),
+          ),
+
+          const SizedBox(width: 10),
+
+          // GREETING AND LOCATION
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Greetings, $username!',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF480708),
+                  ),
+                ),
+
+                const SizedBox(height: 4),
+
+                Row(
+                  children: [
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 13,
+                      color: Colors.grey.shade700,
+                    ),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: Text(
+                        location.toString(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(width: 6),
+
+          // BUSINESS ROLE LABEL
+
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 9,
+            ),
+            decoration: BoxDecoration(
+              color: primaryColor,
+              border: Border.all(
+                color: Colors.black,
+                width: 1.5,
+              ),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Text(
+              'Business',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ORDER COUNTS
+
+  int countOrders(String status) {
+    return orders.where((order) {
+      return order['status']?.toString().toUpperCase() ==
+          status;
+    }).length;
+  }
+
+  int get pendingOrders => countOrders('PENDING');
+
+  int get acceptedOrders => countOrders('ACCEPTED');
+
+  int get completedOrders => countOrders('COMPLETED');
+
+  int get totalOrders => orders.length;
+
+  // FILTER ORDERS
+
+  List<Map<String, dynamic>> get filteredOrders {
+    return orders.where((order) {
+      final status = (order['status'] ?? 'PENDING')
+          .toString()
+          .toUpperCase();
+
+      if (selectedStatus != 'ALL' &&
+          status != selectedStatus) {
+        return false;
+      }
+
+      if (searchQuery.isEmpty) return true;
+
+      final orderId = (order['id'] ?? '')
+          .toString()
+          .toLowerCase();
+
+      final inventory = (order['inventory'] ?? '')
+          .toString()
+          .toLowerCase();
+
+      final dealer = (order['dealer'] ?? '')
+          .toString()
+          .toLowerCase();
+
+      final notes = (order['notes'] ?? '')
+          .toString()
+          .toLowerCase();
+
+      return orderId.contains(searchQuery) ||
+          inventory.contains(searchQuery) ||
+          dealer.contains(searchQuery) ||
+          notes.contains(searchQuery) ||
+          status.toLowerCase().contains(searchQuery);
+    }).toList();
+  }
+
+  // STATUS COLOUR
+
+  Color statusColor(String status) {
     switch (status.toUpperCase()) {
       case 'ACCEPTED':
         return Colors.green;
+
       case 'COMPLETED':
         return Colors.blue;
+
       case 'REJECTED':
       case 'CANCELLED':
         return Colors.red;
+
       default:
         return Colors.orange;
     }
   }
 
-  // Convert the backend date into a readable local date and time.
-  String _formatDate(dynamic dateValue) {
-    if (dateValue == null) return 'Date unavailable';
+  // FORMAT DATE
+
+  String formatDate(dynamic dateValue) {
+    if (dateValue == null) {
+      return 'Date unavailable';
+    }
 
     try {
-      final date = DateTime.parse(dateValue.toString()).toLocal();
+      final date = DateTime.parse(
+        dateValue.toString(),
+      ).toLocal();
 
       return '${date.day}/${date.month}/${date.year} '
           '${date.hour.toString().padLeft(2, '0')}:'
@@ -114,18 +439,207 @@ class _BusinessOrdersState extends State<BusinessOrders> {
     }
   }
 
-  Widget _buildOrderCard(Map<String, dynamic> order) {
-    final status = order['status']?.toString() ?? 'PENDING';
-    final statusColor = _statusColor(status);
+  // STATISTIC CARD
+
+  Widget buildStatCard({
+    required String title,
+    required String value,
+    required String subtitle,
+  }) {
+    return Container(
+      height: 95,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: Colors.grey.shade300,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.grey.shade700,
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+              color: Colors.black,
+            ),
+          ),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 11,
+              color: primaryColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // SEARCH BAR
+
+  Widget buildSearchBar() {
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: 50,
+            child: TextField(
+              controller: searchController,
+              onChanged: (value) {
+                setState(() {
+                  searchQuery = value.toLowerCase().trim();
+                });
+              },
+              decoration: InputDecoration(
+                hintText: 'Search orders...',
+                hintStyle: const TextStyle(
+                  color: Colors.grey,
+                  fontSize: 13,
+                ),
+                prefixIcon: const Icon(
+                  Icons.search,
+                  color: Colors.grey,
+                ),
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding:
+                const EdgeInsets.symmetric(vertical: 10),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  borderSide: const BorderSide(
+                    color: Colors.black,
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  borderSide: const BorderSide(
+                    color: Colors.black,
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  borderSide: BorderSide(
+                    color: primaryColor,
+                    width: 1.5,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(width: 10),
+
+        GestureDetector(
+          onTap: isLoading ? null : fetchOrders,
+          child: Container(
+            height: 50,
+            width: 50,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(
+                color: Colors.black,
+              ),
+            ),
+            child: const Icon(
+              Icons.refresh,
+              color: Colors.black,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // STATUS FILTER
+
+  Widget buildStatusFilters() {
+    final statuses = [
+      'ALL',
+      'PENDING',
+      'ACCEPTED',
+      'COMPLETED',
+      'REJECTED',
+      'CANCELLED',
+    ];
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: statuses.map((status) {
+          final isSelected = selectedStatus == status;
+
+          return GestureDetector(
+            onTap: () {
+              setState(() {
+                selectedStatus = status;
+              });
+            },
+            child: Container(
+              margin: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 9,
+              ),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? primaryColor
+                    : Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: isSelected
+                      ? primaryColor
+                      : Colors.grey.shade300,
+                ),
+              ),
+              child: Text(
+                status == 'ALL'
+                    ? 'All Orders'
+                    : status[0] +
+                    status.substring(1).toLowerCase(),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: isSelected ? Colors.white : darkColor,
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  // ORDER CARD
+
+  Widget buildOrderCard(Map<String, dynamic> order) {
+    final status =
+    (order['status'] ?? 'PENDING').toString().toUpperCase();
+
+    final color = statusColor(status);
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: BusinessColors.cardBackground,
-        borderRadius: BorderRadius.circular(12),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: BusinessColors.cardBorder,
+          color: Colors.grey.shade300,
         ),
       ),
       child: Column(
@@ -136,63 +650,126 @@ class _BusinessOrdersState extends State<BusinessOrders> {
             children: [
               Text(
                 'Order #${order['id'] ?? '-'}',
-                style: TextStyle(
-                  fontSize: 16,
+                style: const TextStyle(
+                  fontSize: 13,
                   fontWeight: FontWeight.bold,
-                  color: BusinessColors.textPrimary,
+                  color: Colors.black,
                 ),
               ),
+
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
+                  color: color.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
                   status,
                   style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: statusColor,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: color,
                   ),
                 ),
               ),
             ],
           ),
-          const Divider(height: 24),
-          _detailRow(
-            Icons.inventory_2_outlined,
-            'Inventory ID',
-            '${order['inventory'] ?? '-'}',
+
+          const SizedBox(height: 8),
+
+          Text(
+            'Inventory ID: ${order['inventory'] ?? '-'}',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-          const SizedBox(height: 12),
-          _detailRow(
-            Icons.numbers,
-            'Quantity',
-            '${order['quantity'] ?? '-'} cylinders',
+
+          const SizedBox(height: 5),
+
+          Text(
+            'Quantity: ${order['quantity'] ?? '-'} cylinders',
+            style: TextStyle(
+              fontSize: 11,
+              color: Colors.grey.shade700,
+            ),
           ),
-          const SizedBox(height: 12),
-          _detailRow(
-            Icons.store_outlined,
-            'Dealer ID',
-            '${order['dealer'] ?? '-'}',
+
+          const SizedBox(height: 5),
+
+          Row(
+            children: [
+              Icon(
+                Icons.store_outlined,
+                size: 14,
+                color: Colors.grey.shade600,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  'Dealer ID: ${order['dealer'] ?? '-'}',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          _detailRow(
-            Icons.calendar_today_outlined,
-            'Order Date',
-            _formatDate(order['created_at']),
+
+          const SizedBox(height: 8),
+
+          Row(
+            children: [
+              Icon(
+                Icons.calendar_today_outlined,
+                size: 13,
+                color: Colors.grey.shade500,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                formatDate(order['created_at']),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: Colors.grey.shade500,
+                ),
+              ),
+            ],
           ),
+
           if (order['notes'] != null &&
               order['notes'].toString().isNotEmpty) ...[
-            const SizedBox(height: 12),
-            _detailRow(
-              Icons.notes,
-              'Notes',
-              order['notes'].toString(),
+            const SizedBox(height: 8),
+
+            Divider(
+              color: Colors.grey.shade200,
+              height: 1,
+            ),
+
+            const SizedBox(height: 8),
+
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.notes,
+                  size: 14,
+                  color: Colors.grey.shade600,
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    order['notes'].toString(),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.grey.shade700,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ],
@@ -200,152 +777,262 @@ class _BusinessOrdersState extends State<BusinessOrders> {
     );
   }
 
-  Widget _detailRow(
-      IconData icon,
-      String title,
-      String value,
-      ) {
-    return Row(
-      children: [
-        Icon(
-          icon,
-          size: 18,
-          color: BusinessColors.primaryRed,
+  // EMPTY SECTION
+
+  Widget buildEmptySection(String message) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: Colors.grey.shade300,
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            title,
-            style: BusinessTypography.body,
+      ),
+      child: Center(
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 12,
+            color: Colors.grey.shade600,
           ),
         ),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
+      ),
+    );
+  }
+
+  // ERROR SECTION
+
+  Widget buildErrorSection() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: Colors.grey.shade300,
+        ),
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.error_outline,
+            color: Colors.red,
+            size: 40,
+          ),
+
+          const SizedBox(height: 10),
+
+          const Text(
+            'Unable to Load Orders',
             style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: BusinessColors.textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
             ),
           ),
+
+          const SizedBox(height: 8),
+
+          Text(
+            errorMessage ?? 'Something went wrong.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 11,
+            ),
+          ),
+
+          const SizedBox(height: 15),
+
+          ElevatedButton(
+            onPressed: fetchOrders,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: primaryColor,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Try Again'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ORDERS CONTENT
+
+  Widget buildOrdersContent() {
+    final displayedOrders = filteredOrders;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        buildSearchBar(),
+
+        const SizedBox(height: 15),
+
+        // ORDER STATISTICS
+
+        Row(
+          children: [
+            Expanded(
+              child: buildStatCard(
+                title: 'Pending Orders',
+                value: '$pendingOrders',
+                subtitle: 'Awaiting response',
+              ),
+            ),
+
+            const SizedBox(width: 12),
+
+            Expanded(
+              child: buildStatCard(
+                title: 'Accepted Orders',
+                value: '$acceptedOrders',
+                subtitle: 'In progress',
+              ),
+            ),
+          ],
         ),
+
+        const SizedBox(height: 12),
+
+        Row(
+          children: [
+            Expanded(
+              child: buildStatCard(
+                title: 'Completed',
+                value: '$completedOrders',
+                subtitle: 'Completed orders',
+              ),
+            ),
+
+            const SizedBox(width: 12),
+
+            Expanded(
+              child: buildStatCard(
+                title: 'Total Orders',
+                value: '$totalOrders',
+                subtitle: 'All order statuses',
+              ),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 20),
+
+        // ORDER FILTERS
+
+        const Text(
+          'Filter Orders',
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: Color(0xFF480708),
+          ),
+        ),
+
+        const SizedBox(height: 10),
+
+        buildStatusFilters(),
+
+        const SizedBox(height: 20),
+
+        // ORDER LIST HEADING
+
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text(
+              'Your Orders',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF480708),
+              ),
+            ),
+
+            Text(
+              '${displayedOrders.length} orders',
+              style: TextStyle(
+                fontSize: 12,
+                color: primaryColor,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+
+        const SizedBox(height: 10),
+
+        if (displayedOrders.isEmpty)
+          buildEmptySection(
+            searchQuery.isNotEmpty
+                ? 'No matching orders found.'
+                : selectedStatus == 'ALL'
+                ? 'You have not placed any orders yet.'
+                : 'No ${selectedStatus.toLowerCase()} orders found.',
+          )
+        else
+          ...displayedOrders.map(buildOrderCard),
+
+        const SizedBox(height: 10),
       ],
     );
   }
 
-  Widget _buildEmptyState() {
-    return Center(
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.shopping_bag_outlined,
-              size: 65,
-              color: BusinessColors.primaryRed,
-            ),
-            const SizedBox(height: 20),
-            Text(
-              'No Orders Yet',
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: BusinessColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Your submitted orders will appear here.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: BusinessColors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildErrorState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.error_outline,
-              size: 50,
-              color: Colors.red,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _errorMessage!,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: _fetchOrders,
-              child: const Text('Try Again'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  // MAIN BUILD
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: BusinessColors.screenBackground,
-      appBar: AppBar(
-        backgroundColor: BusinessColors.headerBackground,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        title: Text(
-          'My Orders',
-          style: TextStyle(
-            color: BusinessColors.textPrimary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        actions: [
-          IconButton(
-            onPressed: _isLoading ? null : _fetchOrders,
-            icon: Icon(
-              Icons.refresh,
-              color: BusinessColors.primaryRed,
-            ),
-            tooltip: 'Refresh orders',
-          ),
-        ],
-      ),
-      body: _isLoading
-          ? const Center(
-        child: CircularProgressIndicator(),
-      )
-          : _errorMessage != null
-          ? _buildErrorState()
-          : RefreshIndicator(
-        onRefresh: _fetchOrders,
-        child: _orders.isEmpty
-            ? _buildEmptyState()
-            : ListView(
-          physics:
-          const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16),
+      backgroundColor: backgroundColor,
+      body: SafeArea(
+        child: Column(
           children: [
-            Text(
-              'Total Orders: ${_orders.length}',
-              style: BusinessTypography.heading,
+            // CUSTOM BUSINESS HEADER
+
+            buildHeader(),
+
+            // ORDERS BODY
+
+            Expanded(
+              child: RefreshIndicator(
+                color: primaryColor,
+                onRefresh: fetchOrders,
+                child: SingleChildScrollView(
+                  physics:
+                  const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(
+                    25,
+                    20,
+                    25,
+                    20,
+                  ),
+                  child: Column(
+                    crossAxisAlignment:
+                    CrossAxisAlignment.start,
+                    children: [
+                      if (isLoading)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(
+                            vertical: 100,
+                          ),
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              color: Color(0xFFAD3636),
+                            ),
+                          ),
+                        )
+                      else if (errorMessage != null)
+                        buildErrorSection()
+                      else
+                        buildOrdersContent(),
+                    ],
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(height: 16),
-            ..._orders.map(_buildOrderCard),
           ],
         ),
       ),

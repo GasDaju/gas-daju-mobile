@@ -21,8 +21,7 @@ class _BusinessPlaceOrderState extends State<BusinessPlaceOrder> {
   final FlutterSecureStorage _secureStorage =
   const FlutterSecureStorage();
 
-  final String baseUrl = 'http://10.0.2.2:8000';
-
+  final String baseUrl = 'https://gas-daju-backend.onrender.com';
   String _selectedCategory = 'DOMESTIC';
   int? _selectedInventoryId;
 

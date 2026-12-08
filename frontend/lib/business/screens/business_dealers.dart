@@ -5,20 +5,34 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
-import '../../theme/business_theme.dart';
-
 class BusinessDealers extends StatefulWidget {
-  const BusinessDealers({super.key});
+  final VoidCallback? onBack;
+  final Map<String, dynamic>? profileData;
+
+  const BusinessDealers({
+    super.key,
+    this.onBack,
+    this.profileData,
+  });
 
   @override
   State<BusinessDealers> createState() => _BusinessDealersState();
 }
 
 class _BusinessDealersState extends State<BusinessDealers> {
-  final TextEditingController _searchController = TextEditingController();
-  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
+  final TextEditingController _searchController =
+  TextEditingController();
 
-  final String baseUrl = 'http://10.0.2.2:8000';
+  final FlutterSecureStorage _secureStorage =
+  const FlutterSecureStorage();
+
+  final String baseUrl =
+      'https://gas-daju-backend.onrender.com';
+
+  final Color primaryColor = const Color(0xFFAD3636);
+  final Color darkColor = const Color(0xFF480708);
+  final Color backgroundColor = const Color(0xFFF5F0F0);
+  final Color headerColor = const Color(0xFFFFF7F7);
 
   List<Map<String, dynamic>> _dealers = [];
 
@@ -38,15 +52,29 @@ class _BusinessDealersState extends State<BusinessDealers> {
     super.dispose();
   }
 
-  // Fetch dealer information from the backend.
+  // BACK BUTTON
+
+  void _goBack() {
+    if (widget.onBack != null) {
+      widget.onBack!();
+    } else {
+      Navigator.pop(context);
+    }
+  }
+
+  // FETCH DEALERS
+
   Future<void> _fetchDealers() async {
+    if (!mounted) return;
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      final token = await _secureStorage.read(key: 'accessToken');
+      final token =
+      await _secureStorage.read(key: 'accessToken');
 
       if (token == null || token.isEmpty) {
         throw Exception('Please log in again.');
@@ -63,8 +91,11 @@ class _BusinessDealersState extends State<BusinessDealers> {
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
 
-        final List<dynamic> records =
-        decoded is List ? decoded : decoded['results'] ?? [];
+        final List<dynamic> records = decoded is List
+            ? decoded
+            : (decoded is Map && decoded['results'] is List)
+            ? decoded['results']
+            : [];
 
         final dealers = records
             .map((item) => Map<String, dynamic>.from(item))
@@ -79,29 +110,39 @@ class _BusinessDealersState extends State<BusinessDealers> {
       } else if (response.statusCode == 401 ||
           response.statusCode == 403) {
         throw Exception(
-          'You do not have permission to view dealers. Please check your account.',
+          'You do not have permission to view dealers. '
+              'Please check your account.',
         );
       } else {
-        throw Exception('Unable to load dealer information.');
+        throw Exception(
+          'Unable to load dealer information '
+              '(${response.statusCode}).',
+        );
       }
     } catch (e) {
       if (!mounted) return;
 
       setState(() {
         _isLoading = false;
-        _errorMessage = e.toString().replaceFirst('Exception: ', '');
+        _errorMessage =
+            e.toString().replaceFirst('Exception: ', '');
       });
     }
   }
 
-  // Filter dealers by shop name, owner, city, or address.
+  // FILTER DEALERS
+
   List<Map<String, dynamic>> get _filteredDealers {
     return _dealers.where((dealer) {
       final shopName =
       (dealer['shop_name'] ?? '').toString().toLowerCase();
+
       final owner =
       (dealer['owner_name'] ?? '').toString().toLowerCase();
-      final city = (dealer['city'] ?? '').toString().toLowerCase();
+
+      final city =
+      (dealer['city'] ?? '').toString().toLowerCase();
+
       final address =
       (dealer['address'] ?? '').toString().toLowerCase();
 
@@ -112,15 +153,270 @@ class _BusinessDealersState extends State<BusinessDealers> {
     }).toList();
   }
 
+  // DEALER-STYLE HEADER
+
+  Widget _buildHeader() {
+    final profile = widget.profileData ?? {};
+
+    final username = (profile['full_name'] ??
+        profile['username'] ??
+        profile['business_name'] ??
+        'Business User')
+        .toString();
+
+    final location =
+    (profile['location'] ?? 'Location not available')
+        .toString();
+
+    final initials = username.trim().isNotEmpty
+        ? username.trim()[0].toUpperCase()
+        : 'B';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: 25,
+        vertical: 18,
+      ),
+      decoration: BoxDecoration(
+        color: headerColor,
+      ),
+      child: Row(
+        children: [
+          // BACK BUTTON
+
+          GestureDetector(
+            onTap: _goBack,
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: primaryColor,
+                ),
+              ),
+              child: Icon(
+                Icons.arrow_back_ios_new,
+                size: 17,
+                color: darkColor,
+              ),
+            ),
+          ),
+
+          const SizedBox(width: 12),
+
+          // PROFILE AVATAR
+
+          CircleAvatar(
+            radius: 22,
+            backgroundColor:
+            primaryColor.withValues(alpha: 0.12),
+            child: Text(
+              initials,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+                color: darkColor,
+              ),
+            ),
+          ),
+
+          const SizedBox(width: 10),
+
+          // USERNAME AND LOCATION
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Hello, $username!',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: darkColor,
+                  ),
+                ),
+
+                const SizedBox(height: 5),
+
+                Row(
+                  children: [
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 13,
+                      color: primaryColor,
+                    ),
+
+                    const SizedBox(width: 3),
+
+                    Expanded(
+                      child: Text(
+                        location,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(width: 8),
+
+          // BUSINESS BADGE
+
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 11,
+              vertical: 8,
+            ),
+            decoration: BoxDecoration(
+              color: primaryColor,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: Colors.black,
+                width: 1.2,
+              ),
+            ),
+            child: const Text(
+              'Business',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // SEARCH BAR
+
+  Widget _buildSearchBar() {
+    return Row(
+      children: [
+        Expanded(
+          child: SizedBox(
+            height: 50,
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) {
+                setState(() {
+                  _searchText = value.trim().toLowerCase();
+                });
+              },
+              decoration: InputDecoration(
+                hintText: 'Search dealer name or location...',
+                hintStyle: const TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey,
+                ),
+                prefixIcon: Icon(
+                  Icons.search,
+                  color: primaryColor,
+                ),
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.clear),
+                  onPressed: () {
+                    _searchController.clear();
+
+                    setState(() {
+                      _searchText = '';
+                    });
+                  },
+                ),
+                filled: true,
+                fillColor: Colors.white,
+                contentPadding: const EdgeInsets.symmetric(
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  borderSide: const BorderSide(
+                    color: Colors.black,
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  borderSide: const BorderSide(
+                    color: Colors.black,
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(15),
+                  borderSide: BorderSide(
+                    color: primaryColor,
+                    width: 1.5,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(width: 10),
+
+        GestureDetector(
+          onTap: _isLoading ? null : _fetchDealers,
+          child: Container(
+            height: 50,
+            width: 50,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(
+                color: Colors.black,
+              ),
+            ),
+            child: Icon(
+              Icons.refresh,
+              color: primaryColor,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // DEALER CARD
+
   Widget _dealerCard(Map<String, dynamic> dealer) {
+    final shopName =
+        dealer['shop_name']?.toString() ?? 'Unnamed Dealer';
+
+    final owner =
+        dealer['owner_name']?.toString() ?? 'Not available';
+
+    final phone = dealer['phone_number']?.toString() ??
+        dealer['phone']?.toString() ??
+        'Not available';
+
+    final address =
+        dealer['address']?.toString() ?? 'Not available';
+
+    final city =
+        dealer['city']?.toString() ?? 'Not available';
+
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: BusinessColors.cardBackground,
-        borderRadius: BorderRadius.circular(12),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
         border: Border.all(
-          color: BusinessColors.cardBorder,
+          color: Colors.grey.shade300,
         ),
       ),
       child: Column(
@@ -129,34 +425,38 @@ class _BusinessDealersState extends State<BusinessDealers> {
           Row(
             children: [
               CircleAvatar(
-                radius: 25,
+                radius: 23,
                 backgroundColor:
-                BusinessColors.primaryRed.withValues(alpha: 0.10),
+                primaryColor.withValues(alpha: 0.10),
                 child: Icon(
                   Icons.store_outlined,
-                  color: BusinessColors.primaryRed,
-                  size: 27,
+                  color: primaryColor,
+                  size: 25,
                 ),
               ),
+
               const SizedBox(width: 12),
+
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      dealer['shop_name']?.toString() ?? 'Unnamed Dealer',
+                      shopName,
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 15,
                         fontWeight: FontWeight.bold,
-                        color: BusinessColors.textPrimary,
+                        color: darkColor,
                       ),
                     ),
+
                     const SizedBox(height: 4),
+
                     Text(
                       'Dealer #${dealer['id'] ?? '-'}',
                       style: TextStyle(
-                        fontSize: 12,
-                        color: BusinessColors.textSecondary,
+                        fontSize: 11,
+                        color: Colors.grey.shade600,
                       ),
                     ),
                   ],
@@ -164,34 +464,44 @@ class _BusinessDealersState extends State<BusinessDealers> {
               ),
             ],
           ),
-          const Divider(height: 24),
+
+          const Divider(height: 25),
+
           _detailRow(
             Icons.person_outline,
             'Owner',
-            dealer['owner_name']?.toString() ?? 'Not available',
+            owner,
           ),
+
           const SizedBox(height: 12),
+
           _detailRow(
             Icons.phone_outlined,
             'Phone',
-            dealer['phone_number']?.toString() ?? 'Not available',
+            phone,
           ),
+
           const SizedBox(height: 12),
+
           _detailRow(
             Icons.location_on_outlined,
             'Address',
-            dealer['address']?.toString() ?? 'Not available',
+            address,
           ),
+
           const SizedBox(height: 12),
+
           _detailRow(
             Icons.location_city_outlined,
             'City',
-            dealer['city']?.toString() ?? 'Not available',
+            city,
           ),
         ],
       ),
     );
   }
+
+  // DEALER DETAILS ROW
 
   Widget _detailRow(
       IconData icon,
@@ -204,30 +514,40 @@ class _BusinessDealersState extends State<BusinessDealers> {
         Icon(
           icon,
           size: 18,
-          color: BusinessColors.primaryRed,
+          color: primaryColor,
         ),
+
         const SizedBox(width: 10),
+
         SizedBox(
-          width: 65,
+          width: 60,
           child: Text(
             title,
-            style: BusinessTypography.body,
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.grey.shade600,
+            ),
           ),
         ),
+
+        const SizedBox(width: 5),
+
         Expanded(
           child: Text(
             value,
             textAlign: TextAlign.end,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: BusinessColors.textPrimary,
+              color: darkColor,
             ),
           ),
         ),
       ],
     );
   }
+
+  // EMPTY STATE
 
   Widget _emptyState() {
     return Center(
@@ -239,26 +559,34 @@ class _BusinessDealersState extends State<BusinessDealers> {
             Icon(
               Icons.store_outlined,
               size: 60,
-              color: BusinessColors.primaryRed,
+              color: primaryColor,
             ),
+
             const SizedBox(height: 16),
+
             Text(
               _searchText.isEmpty
                   ? 'No Dealers Available'
                   : 'No Matching Dealers',
               style: TextStyle(
-                fontSize: 19,
+                fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: BusinessColors.textPrimary,
+                color: darkColor,
               ),
             ),
+
             const SizedBox(height: 8),
+
             Text(
               _searchText.isEmpty
-                  ? 'Dealer information will appear here when records are available.'
+                  ? 'Dealer information will appear here '
+                  'when records are available.'
                   : 'Try searching with another name or location.',
               textAlign: TextAlign.center,
-              style: BusinessTypography.body,
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey.shade600,
+              ),
             ),
           ],
         ),
@@ -266,161 +594,169 @@ class _BusinessDealersState extends State<BusinessDealers> {
     );
   }
 
+  // ERROR STATE
+
+  Widget _errorState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.error_outline,
+              size: 48,
+              color: Colors.red,
+            ),
+
+            const SizedBox(height: 12),
+
+            const Text(
+              'Unable to Load Dealers',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+
+            const SizedBox(height: 8),
+
+            Text(
+              _errorMessage ?? 'Something went wrong.',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12),
+            ),
+
+            const SizedBox(height: 15),
+
+            ElevatedButton(
+              onPressed: _fetchDealers,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryColor,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Try Again'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // MAIN BUILD
+
   @override
   Widget build(BuildContext context) {
     final dealers = _filteredDealers;
 
     return Scaffold(
-      backgroundColor: BusinessColors.screenBackground,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        elevation: 0,
-        backgroundColor: BusinessColors.headerBackground,
-        title: Text(
-          'Find Dealers',
-          style: TextStyle(
-            color: BusinessColors.textPrimary,
-            fontWeight: FontWeight.bold,
-          ),
+      backgroundColor: backgroundColor,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // SINGLE DEALER-STYLE HEADER
+
+            _buildHeader(),
+
+            // PAGE CONTENT
+
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      25,
+                      20,
+                      25,
+                      15,
+                    ),
+                    child: Column(
+                      crossAxisAlignment:
+                      CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Find Dealers',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            color: darkColor,
+                          ),
+                        ),
+
+                        const SizedBox(height: 5),
+
+                        Text(
+                          'Explore LPG dealers near you',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+
+                        const SizedBox(height: 16),
+
+                        _buildSearchBar(),
+                      ],
+                    ),
+                  ),
+
+                  Expanded(
+                    child: _isLoading
+                        ? Center(
+                      child: CircularProgressIndicator(
+                        color: primaryColor,
+                      ),
+                    )
+                        : _errorMessage != null
+                        ? _errorState()
+                        : RefreshIndicator(
+                      color: primaryColor,
+                      onRefresh: _fetchDealers,
+                      child: dealers.isEmpty
+                          ? ListView(
+                        physics:
+                        const AlwaysScrollableScrollPhysics(),
+                        children: [
+                          SizedBox(
+                            height: 300,
+                            child: _emptyState(),
+                          ),
+                        ],
+                      )
+                          : ListView(
+                        physics:
+                        const AlwaysScrollableScrollPhysics(),
+                        padding:
+                        const EdgeInsets.fromLTRB(
+                          25,
+                          5,
+                          25,
+                          20,
+                        ),
+                        children: [
+                          Text(
+                            'Dealers Found: ${dealers.length}',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight:
+                              FontWeight.bold,
+                              color: darkColor,
+                            ),
+                          ),
+
+                          const SizedBox(height: 14),
+
+                          ...dealers.map(_dealerCard),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        actions: [
-          IconButton(
-            onPressed: _isLoading ? null : _fetchDealers,
-            icon: Icon(
-              Icons.refresh,
-              color: BusinessColors.primaryRed,
-            ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Find Gas Dealers',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: BusinessColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Search for dealers and explore their contact information.',
-                  style: BusinessTypography.body,
-                ),
-                const SizedBox(height: 18),
-                TextField(
-                  controller: _searchController,
-                  onChanged: (value) {
-                    setState(() {
-                      _searchText = value.trim().toLowerCase();
-                    });
-                  },
-                  decoration: InputDecoration(
-                    hintText: 'Search by dealer name or location',
-                    prefixIcon: Icon(
-                      Icons.search,
-                      color: BusinessColors.primaryRed,
-                    ),
-                    suffixIcon: IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() {
-                          _searchText = '';
-                        });
-                      },
-                    ),
-                    filled: true,
-                    fillColor: BusinessColors.cardBackground,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: BusinessColors.cardBorder,
-                      ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: BusinessColors.primaryRed,
-                        width: 1.5,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: _isLoading
-                ? const Center(
-              child: CircularProgressIndicator(),
-            )
-                : _errorMessage != null
-                ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.error_outline,
-                      size: 48,
-                      color: Colors.red,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      _errorMessage!,
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    ElevatedButton(
-                      onPressed: _fetchDealers,
-                      child: const Text('Try Again'),
-                    ),
-                  ],
-                ),
-              ),
-            )
-                : RefreshIndicator(
-              onRefresh: _fetchDealers,
-              child: dealers.isEmpty
-                  ? ListView(
-                physics:
-                const AlwaysScrollableScrollPhysics(),
-                children: [
-                  SizedBox(
-                    height: 300,
-                    child: _emptyState(),
-                  ),
-                ],
-              )
-                  : ListView(
-                physics:
-                const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                ),
-                children: [
-                  Text(
-                    'Dealers Found: ${dealers.length}',
-                    style: BusinessTypography.heading,
-                  ),
-                  const SizedBox(height: 14),
-                  ...dealers.map(_dealerCard),
-                ],
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

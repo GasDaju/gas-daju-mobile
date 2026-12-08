@@ -2,20 +2,30 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-import '../../theme/business_theme.dart';
 import '../../authentication/screens/loginPage.dart';
 
 class BusinessProfile extends StatelessWidget {
   final Map<String, dynamic> profileData;
+  final VoidCallback? onBack;
 
   const BusinessProfile({
     super.key,
     required this.profileData,
+    this.onBack,
   });
 
-  final FlutterSecureStorage secureStorage = const FlutterSecureStorage();
+  static const FlutterSecureStorage secureStorage =
+  FlutterSecureStorage();
 
-  String _getValue(String key, {String fallback = 'Not provided'}) {
+  final Color primaryColor = const Color(0xFFAD3636);
+  final Color darkColor = const Color(0xFF480708);
+  final Color backgroundColor = const Color(0xFFF5F0F0);
+  final Color headerColor = const Color(0xFFFFF7F7);
+
+  String _getValue(
+      String key, {
+        String fallback = 'Not provided',
+      }) {
     final value = profileData[key]?.toString().trim();
 
     if (value == null || value.isEmpty || value == 'null') {
@@ -24,6 +34,16 @@ class BusinessProfile extends StatelessWidget {
 
     return value;
   }
+
+  void _goBack(BuildContext context) {
+    if (onBack != null) {
+      onBack!();
+    } else {
+      Navigator.pop(context);
+    }
+  }
+
+  // LOGOUT
 
   Future<void> _logout(BuildContext context) async {
     final shouldLogout = await showDialog<bool>(
@@ -43,7 +63,7 @@ class BusinessProfile extends StatelessWidget {
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: BusinessColors.primaryRed,
+                backgroundColor: primaryColor,
                 foregroundColor: Colors.white,
               ),
               onPressed: () {
@@ -58,7 +78,6 @@ class BusinessProfile extends StatelessWidget {
 
     if (shouldLogout != true) return;
 
-    // Remove saved login tokens before returning to the login screen.
     await secureStorage.delete(key: 'accessToken');
     await secureStorage.delete(key: 'refreshToken');
 
@@ -72,149 +91,83 @@ class BusinessProfile extends StatelessWidget {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final businessName = _getValue(
-      'business_name',
-      fallback: 'Business Account',
-    );
+  // HEADER
 
-    final ownerName = _getValue('full_name');
-
-    return Scaffold(
-      backgroundColor: BusinessColors.screenBackground,
-      appBar: AppBar(
-        backgroundColor: BusinessColors.headerBackground,
-        elevation: 0,
-        title: Text(
-          'My Profile',
-          style: TextStyle(
-            color: BusinessColors.textPrimary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        iconTheme: IconThemeData(
-          color: BusinessColors.textPrimary,
-        ),
+  Widget _buildHeader(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: 25,
+        vertical: 18,
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            const SizedBox(height: 15),
-            CircleAvatar(
-              radius: 45,
-              backgroundColor: BusinessColors.primaryRed,
-              child: const Icon(
-                Icons.business,
-                color: Colors.white,
-                size: 45,
-              ),
+      decoration: BoxDecoration(
+        color: headerColor,
+      ),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => _goBack(context),
+            child: Icon(
+              Icons.arrow_back,
+              size: 24,
+              color: darkColor,
             ),
-            const SizedBox(height: 12),
-            Text(
-              businessName,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 21,
-                fontWeight: FontWeight.bold,
-                color: BusinessColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              'Business Account',
-              style: TextStyle(
-                fontSize: 14,
-                color: BusinessColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 25),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: BusinessColors.cardBackground,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: BusinessColors.cardBorder,
-                ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Business Information',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                      color: BusinessColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                  _profileItem(
-                    Icons.store,
-                    'Business Name',
-                    businessName,
-                  ),
-                  _profileItem(
-                    Icons.person,
-                    'Owner Name',
-                    ownerName,
-                  ),
-                  _profileItem(
-                    Icons.phone,
-                    'Phone Number',
-                    _getValue('phone_number'),
-                  ),
-                  _profileItem(
-                    Icons.email,
-                    'Email Address',
-                    _getValue('email'),
-                  ),
-                  _profileItem(
-                    Icons.location_on,
-                    'Location',
-                    _getValue('location'),
-                  ),
-                  _profileItem(
-                    Icons.verified_user,
-                    'Account Type',
-                    _getValue('role', fallback: 'BUSINESS'),
-                    showDivider: false,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 25),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                onPressed: () => _logout(context),
-                icon: const Icon(Icons.logout),
-                label: const Text(
-                  'Logout',
+          ),
+
+          const SizedBox(width: 12),
+
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'My Profile',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
+                    color: darkColor,
                   ),
                 ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: BusinessColors.primaryRed,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                const SizedBox(height: 4),
+                Text(
+                  'Manage your business account',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: darkColor,
                   ),
                 ),
+              ],
+            ),
+          ),
+
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 8,
+            ),
+            decoration: BoxDecoration(
+              color: primaryColor,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: Colors.black,
+                width: 1.2,
               ),
             ),
-            const SizedBox(height: 20),
-          ],
-        ),
+            child: const Text(
+              'Business',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
+
+  // PROFILE ITEM
 
   Widget _profileItem(
       IconData icon,
@@ -229,10 +182,12 @@ class BusinessProfile extends StatelessWidget {
           children: [
             Icon(
               icon,
-              color: BusinessColors.primaryRed,
-              size: 22,
+              color: primaryColor,
+              size: 21,
             ),
-            const SizedBox(width: 14),
+
+            const SizedBox(width: 13),
+
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -241,16 +196,18 @@ class BusinessProfile extends StatelessWidget {
                     title,
                     style: TextStyle(
                       fontSize: 12,
-                      color: BusinessColors.textSecondary,
+                      color: Colors.grey.shade600,
                     ),
                   ),
-                  const SizedBox(height: 4),
+
+                  const SizedBox(height: 5),
+
                   Text(
                     value,
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: BusinessColors.textPrimary,
+                      color: darkColor,
                     ),
                   ),
                 ],
@@ -258,12 +215,199 @@ class BusinessProfile extends StatelessWidget {
             ),
           ],
         ),
+
         if (showDivider) ...[
           const SizedBox(height: 14),
-          Divider(color: BusinessColors.cardBorder),
+          Divider(color: Colors.grey.shade300),
           const SizedBox(height: 14),
         ],
       ],
+    );
+  }
+
+  // PROFILE INFORMATION CARD
+
+  Widget _buildInformationCard({
+    required String title,
+    required List<Widget> children,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: Colors.grey.shade300,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: darkColor,
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  // MAIN BUILD
+
+  @override
+  Widget build(BuildContext context) {
+    final businessName = _getValue(
+      'business_name',
+      fallback: 'Business Account',
+    );
+
+    final ownerName = _getValue('full_name');
+
+    return Scaffold(
+      backgroundColor: backgroundColor,
+      body: SafeArea(
+        child: Column(
+          children: [
+            _buildHeader(context),
+
+            Expanded(
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  25,
+                  25,
+                  25,
+                  25,
+                ),
+                child: Column(
+                  children: [
+                    // PROFILE AVATAR
+
+                    CircleAvatar(
+                      radius: 45,
+                      backgroundColor: primaryColor,
+                      child: const Icon(
+                        Icons.business,
+                        color: Colors.white,
+                        size: 45,
+                      ),
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // BUSINESS NAME
+
+                    Text(
+                      businessName,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: darkColor,
+                      ),
+                    ),
+
+                    const SizedBox(height: 5),
+
+                    Text(
+                      'Business Account',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+
+                    const SizedBox(height: 25),
+
+                    // BUSINESS INFORMATION
+
+                    _buildInformationCard(
+                      title: 'Business Information',
+                      children: [
+                        _profileItem(
+                          Icons.store_outlined,
+                          'Business Name',
+                          businessName,
+                        ),
+
+                        _profileItem(
+                          Icons.person_outline,
+                          'Owner Name',
+                          ownerName,
+                        ),
+
+                        _profileItem(
+                          Icons.phone_outlined,
+                          'Phone Number',
+                          _getValue('phone_number'),
+                        ),
+
+                        _profileItem(
+                          Icons.email_outlined,
+                          'Email Address',
+                          _getValue('email'),
+                        ),
+
+                        _profileItem(
+                          Icons.location_on_outlined,
+                          'Location',
+                          _getValue('location'),
+                        ),
+
+                        _profileItem(
+                          Icons.verified_user_outlined,
+                          'Account Type',
+                          _getValue(
+                            'role',
+                            fallback: 'BUSINESS',
+                          ),
+                          showDivider: false,
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 25),
+
+                    // LOGOUT BUTTON
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: ElevatedButton.icon(
+                        onPressed: () => _logout(context),
+                        icon: const Icon(Icons.logout),
+                        label: const Text(
+                          'Logout',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryColor,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

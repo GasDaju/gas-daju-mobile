@@ -1,6 +1,5 @@
+
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../../theme/business_theme.dart';
 
 class BusinessHeader extends StatelessWidget {
   final String businessName;
@@ -12,135 +11,75 @@ class BusinessHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final String displayName = businessName.trim().isNotEmpty
-        ? businessName.trim()
-        : 'Business Account';
-
     return Container(
-      color: BusinessColors.headerBackground,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.symmetric(
+        horizontal: 18,
+        vertical: 16,
+      ),
+      decoration: const BoxDecoration(
+        color: Color(0xFFFFF7F7),
+        borderRadius: BorderRadius.only(
+          bottomLeft: Radius.circular(22),
+          bottomRight: Radius.circular(22),
+        ),
+      ),
+      child: Row(
         children: [
-          Row(
-            children: [
-              // Profile picture
-              CircleAvatar(
-                radius: 22,
-                backgroundColor: BusinessColors.cardBorder,
-                child: const Icon(
-                  Icons.person,
-                  color: Colors.black54,
-                ),
+          CircleAvatar(
+            radius: 25,
+            backgroundColor: const Color(0xFFAD3636),
+            child: Text(
+              businessName.isNotEmpty
+                  ? businessName[0].toUpperCase()
+                  : 'B',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
               ),
-
-              const SizedBox(width: 10),
-
-              // Gas Daju logo
-              Image.asset(
-                'assets/images/logo.png',
-                width: 32,
-                height: 40,
-                fit: BoxFit.contain,
-              ),
-
-              const SizedBox(width: 8),
-
-              // Brand name and tagline
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'GasDaju',
-                      style: GoogleFonts.kadwa(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: BusinessColors.darkRed,
-                      ),
-                    ),
-                    Text(
-                      'ग्यास चाहियो? दाइलाई सोध!',
-                      style: GoogleFonts.hind(
-                        fontSize: 11,
-                        color: BusinessColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
-              // Business badge
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: BusinessColors.primaryRed,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: BusinessColors.strongBorder,
-                  ),
-                ),
-                child: Text(
-                  'Business',
-                  style: GoogleFonts.kadwa(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-
-              const SizedBox(width: 8),
-
-              // Notification button
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: BusinessColors.primaryRed,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: BusinessColors.strongBorder,
-                  ),
-                ),
-                child: const Icon(
-                  Icons.notifications_none,
-                  color: Colors.white,
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 12),
-
-          Text(
-            'Welcome back!',
-            style: GoogleFonts.hind(
-              fontSize: 13,
-              fontWeight: FontWeight.w400,
-              color: BusinessColors.textSecondary,
             ),
           ),
-
-          Text(
-            displayName,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: GoogleFonts.kadwa(
-              fontSize: 19,
-              fontWeight: FontWeight.w700,
-              color: BusinessColors.textPrimary,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Welcome back,',
+                  style: TextStyle(
+                    color: Colors.black54,
+                    fontSize: 13,
+                  ),
+                ),
+                Text(
+                  businessName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFF480708),
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
             ),
           ),
-
-          Text(
-            'Manage your gas supply with ease.',
-            style: GoogleFonts.hind(
-              fontSize: 13,
-              color: BusinessColors.textSecondary,
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 9,
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xFFAD3636),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: const Text(
+              'BUSINESS',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ),
         ],
