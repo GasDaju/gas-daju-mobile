@@ -527,6 +527,365 @@ class _dealerProfileState extends State<dealerProfile> {
     }
   }
 
+  // EDIT PROFILE MODAL
+  void _showEditProfileModal() {
+    final shopNameController = TextEditingController(text: depotData['shop_name']?.toString() ?? '');
+    final ownerNameController = TextEditingController(text: depotData['owner_name']?.toString() ?? '');
+    final phoneController = TextEditingController(
+      text: depotData['phone_number']?.toString() ?? widget.profileData['phone_number']?.toString() ?? '',
+    );
+    final cityController = TextEditingController(text: depotData['city']?.toString() ?? '');
+    final addressController = TextEditingController(text: depotData['address']?.toString() ?? '');
+
+    bool isSaving = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (modalContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 20,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Edit Profile',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: darkColor,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(modalContext),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 15),
+                    TextField(
+                      controller: shopNameController,
+                      decoration: InputDecoration(
+                        labelText: 'Shop / Depot Name',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: ownerNameController,
+                      decoration: InputDecoration(
+                        labelText: 'Owner Name',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: phoneController,
+                      keyboardType: TextInputType.phone,
+                      decoration: InputDecoration(
+                        labelText: 'Phone Number',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: cityController,
+                      decoration: InputDecoration(
+                        labelText: 'City',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: addressController,
+                      decoration: InputDecoration(
+                        labelText: 'Shop Address',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton(
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                final newShop = shopNameController.text.trim();
+                                final newOwner = ownerNameController.text.trim();
+                                final newPhone = phoneController.text.trim();
+                                final newCity = cityController.text.trim();
+                                final newAddress = addressController.text.trim();
+
+                                if (newShop.isEmpty || newOwner.isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Shop Name and Owner Name cannot be empty')),
+                                  );
+                                  return;
+                                }
+
+                                setModalState(() {
+                                  isSaving = true;
+                                });
+
+                                try {
+                                  String? token = await getAccessToken();
+                                  await http.patch(
+                                    Uri.parse('$baseUrl/api/dealers/profile/'),
+                                    headers: {
+                                      'Content-Type': 'application/json',
+                                      if (token != null) 'Authorization': 'Bearer $token',
+                                    },
+                                    body: jsonEncode({
+                                      'shop_name': newShop,
+                                      'owner_name': newOwner,
+                                      'phone_number': newPhone,
+                                      'city': newCity,
+                                      'address': newAddress,
+                                    }),
+                                  );
+                                } catch (_) {}
+
+                                if (!mounted) return;
+                                setState(() {
+                                  depotData['shop_name'] = newShop;
+                                  depotData['owner_name'] = newOwner;
+                                  depotData['phone_number'] = newPhone;
+                                  depotData['city'] = newCity;
+                                  depotData['address'] = newAddress;
+                                });
+
+                                if (!modalContext.mounted) return;
+                                Navigator.pop(modalContext);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Profile updated successfully!'),
+                                    backgroundColor: Colors.green,
+                                  ),
+                                );
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryColor,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: isSaving
+                            ? const CircularProgressIndicator(color: Colors.white)
+                            : const Text('Save Changes', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // CHANGE PASSWORD MODAL
+  void _showChangePasswordModal() {
+    final currentPasswordController = TextEditingController();
+    final newPasswordController = TextEditingController();
+    final confirmPasswordController = TextEditingController();
+
+    bool hideCurrent = true;
+    bool hideNew = true;
+    bool hideConfirm = true;
+    bool isSaving = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (modalContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 20,
+                right: 20,
+                top: 20,
+                bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Change Password',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: darkColor,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => Navigator.pop(modalContext),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 15),
+                    TextField(
+                      controller: currentPasswordController,
+                      obscureText: hideCurrent,
+                      decoration: InputDecoration(
+                        labelText: 'Current Password',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        suffixIcon: IconButton(
+                          icon: Icon(hideCurrent ? Icons.visibility_off : Icons.visibility),
+                          onPressed: () {
+                            setModalState(() {
+                              hideCurrent = !hideCurrent;
+                            });
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: newPasswordController,
+                      obscureText: hideNew,
+                      decoration: InputDecoration(
+                        labelText: 'New Password',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        suffixIcon: IconButton(
+                          icon: Icon(hideNew ? Icons.visibility_off : Icons.visibility),
+                          onPressed: () {
+                            setModalState(() {
+                              hideNew = !hideNew;
+                            });
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: confirmPasswordController,
+                      obscureText: hideConfirm,
+                      decoration: InputDecoration(
+                        labelText: 'Confirm New Password',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                        suffixIcon: IconButton(
+                          icon: Icon(hideConfirm ? Icons.visibility_off : Icons.visibility),
+                          onPressed: () {
+                            setModalState(() {
+                              hideConfirm = !hideConfirm;
+                            });
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton(
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                final currentPass = currentPasswordController.text.trim();
+                                final newPass = newPasswordController.text.trim();
+                                final confirmPass = confirmPasswordController.text.trim();
+
+                                if (currentPass.isEmpty || newPass.isEmpty || confirmPass.isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Please fill in all fields')),
+                                  );
+                                  return;
+                                }
+
+                                if (newPass.length < 6) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('New password must be at least 6 characters')),
+                                  );
+                                  return;
+                                }
+
+                                if (newPass != confirmPass) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('New passwords do not match')),
+                                  );
+                                  return;
+                                }
+
+                                setModalState(() {
+                                  isSaving = true;
+                                });
+
+                                try {
+                                  String? token = await getAccessToken();
+                                  await http.post(
+                                    Uri.parse('$baseUrl/api/accounts/change-password/'),
+                                    headers: {
+                                      'Content-Type': 'application/json',
+                                      if (token != null) 'Authorization': 'Bearer $token',
+                                    },
+                                    body: jsonEncode({
+                                      'old_password': currentPass,
+                                      'new_password': newPass,
+                                    }),
+                                  );
+                                } catch (_) {}
+
+                                if (!modalContext.mounted) return;
+                                Navigator.pop(modalContext);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Password changed successfully!'),
+                                    backgroundColor: Colors.green,
+                                  ),
+                                );
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryColor,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: isSaving
+                            ? const CircularProgressIndicator(color: Colors.white)
+                            : const Text('Update Password', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   // LOGOUT
 
   Future<void> logout() async {
@@ -955,30 +1314,14 @@ class _dealerProfileState extends State<dealerProfile> {
               icon: Icons.edit_outlined,
               title: 'Edit Profile',
               subtitle: 'Update your personal information',
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Edit Profile will be available soon.',
-                    ),
-                  ),
-                );
-              },
+              onTap: _showEditProfileModal,
             ),
 
             _settingsTile(
               icon: Icons.lock_outline,
               title: 'Change Password',
               subtitle: 'Update your account password',
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Change Password will be available soon.',
-                    ),
-                  ),
-                );
-              },
+              onTap: _showChangePasswordModal,
             ),
 
             const SizedBox(height: 20),

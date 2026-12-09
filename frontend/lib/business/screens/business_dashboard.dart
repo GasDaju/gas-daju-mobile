@@ -57,6 +57,8 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
         .toString();
   }
 
+  // USE THE SAME USER IDENTIFIER AS BUSINESS PROFILE
+
   String get userIdentifier {
     final id = widget.profileData['id']?.toString() ?? '';
     final username =
@@ -86,12 +88,38 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
     super.dispose();
   }
 
+  String? extractImageUrl(dynamic data) {
+    if (data == null) return null;
+    if (data is Map<String, dynamic>) {
+      final possibleKeys = [
+        'company_image',
+        'business_image',
+        'image',
+        'profile_image',
+        'logo',
+        'photo',
+        'url',
+        'avatar',
+      ];
+      for (final key in possibleKeys) {
+        final val = data[key];
+        if (val != null &&
+            val.toString().isNotEmpty &&
+            val.toString() != 'null') {
+          return val.toString();
+        }
+      }
+    }
+    return null;
+  }
+
   // LOAD PROFILE IMAGE
 
   Future<void> loadHeaderProfileImage() async {
     try {
       final savedPath = await storage.read(key: localImageKey);
       final savedUrl = await storage.read(key: remoteImageKey);
+      final profileDataUrl = extractImageUrl(widget.profileData);
 
       if (!mounted) return;
 
@@ -106,6 +134,10 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
 
         if (savedUrl != null && savedUrl.isNotEmpty) {
           headerProfileImageUrl = savedUrl;
+        } else if (profileDataUrl != null && profileDataUrl.isNotEmpty) {
+          headerProfileImageUrl = profileDataUrl;
+        } else {
+          headerProfileImageUrl = null;
         }
       });
     } catch (e) {
@@ -455,7 +487,7 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
                   : null,
               child: imageProvider == null
                   ? const Icon(
-                Icons.person,
+                Icons.business,
                 color: Color(0xFF480708),
                 size: 25,
               )
@@ -1153,9 +1185,14 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
         return BusinessProfile(
           profileData: widget.profileData,
           onBack: () {
+            // RELOAD THE PROFILE IMAGE AFTER RETURNING
+
+            loadHeaderProfileImage();
+
             setState(() {
               selectedIndex = 0;
             });
+
             fetchDashboardData();
           },
         );
@@ -1285,6 +1322,7 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
 
             if (index == 0) {
               fetchDashboardData();
+              loadHeaderProfileImage();
             }
 
             if (index == 3) {
@@ -1302,7 +1340,7 @@ class _BusinessDashboardState extends State<BusinessDashboard> {
               label: 'Home',
             ),
             BottomNavigationBarItem(
-              icon: Icon(Icons.store),
+              icon: Icon(Icons.inventory_2),
               label: 'Dealers',
             ),
             BottomNavigationBarItem(

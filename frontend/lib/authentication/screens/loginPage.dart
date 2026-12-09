@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
 import '../../business/screens/business_dashboard.dart';
+import '../../customer/screens/customer_dashboard.dart';
 import '../../dealer/screens/dealerDashboard.dart';
 import '../../dealer/screens/depotSetup.dart';
 
@@ -185,8 +186,8 @@ class _LoginPageState extends State<LoginPage> {
           break;
 
         case 'CUSTOMER':
-          destination = const RoleHomePage(
-            role: 'CUSTOMER',
+          destination = CustomerDashboard(
+            profileData: profileData,
           );
           break;
 

@@ -1,5 +1,6 @@
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -40,9 +41,74 @@ class _BusinessDealersState extends State<BusinessDealers> {
   String? _errorMessage;
   String _searchText = '';
 
+  File? _headerLocalImage;
+  String? _headerProfileImageUrl;
+
+  String get _userIdentifier {
+    final profile = widget.profileData ?? {};
+    final id = profile['id']?.toString() ?? '';
+    final username = profile['username']?.toString() ?? '';
+    return id.isNotEmpty ? id : (username.isNotEmpty ? username : 'default_business');
+  }
+
+  String get _localImageKey => 'saved_profile_image_path_$_userIdentifier';
+  String get _remoteImageKey => 'saved_profile_image_url_$_userIdentifier';
+
+  String? _extractImageUrl(dynamic data) {
+    if (data == null) return null;
+    if (data is Map<String, dynamic>) {
+      final possibleKeys = [
+        'company_image',
+        'business_image',
+        'image',
+        'profile_image',
+        'logo',
+        'photo',
+        'url',
+        'avatar',
+      ];
+      for (final key in possibleKeys) {
+        final val = data[key];
+        if (val != null && val.toString().isNotEmpty && val.toString() != 'null') {
+          return val.toString();
+        }
+      }
+    }
+    return null;
+  }
+
+  Future<void> _loadHeaderProfileImage() async {
+    try {
+      final savedPath = await _secureStorage.read(key: _localImageKey);
+      final savedUrl = await _secureStorage.read(key: _remoteImageKey);
+      final profileDataUrl = _extractImageUrl(widget.profileData);
+
+      if (!mounted) return;
+
+      setState(() {
+        if (savedPath != null && savedPath.isNotEmpty && File(savedPath).existsSync()) {
+          _headerLocalImage = File(savedPath);
+        } else {
+          _headerLocalImage = null;
+        }
+
+        if (savedUrl != null && savedUrl.isNotEmpty) {
+          _headerProfileImageUrl = savedUrl;
+        } else if (profileDataUrl != null && profileDataUrl.isNotEmpty) {
+          _headerProfileImageUrl = profileDataUrl;
+        } else {
+          _headerProfileImageUrl = null;
+        }
+      });
+    } catch (e) {
+      debugPrint('Error loading business profile image: $e');
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _loadHeaderProfileImage();
     _fetchDealers();
   }
 
@@ -168,9 +234,16 @@ class _BusinessDealersState extends State<BusinessDealers> {
     (profile['location'] ?? 'Location not available')
         .toString();
 
-    final initials = username.trim().isNotEmpty
-        ? username.trim()[0].toUpperCase()
-        : 'B';
+    ImageProvider? imageProvider;
+    if (_headerLocalImage != null && _headerLocalImage!.existsSync()) {
+      imageProvider = FileImage(_headerLocalImage!);
+    } else if (_headerProfileImageUrl != null && _headerProfileImageUrl!.isNotEmpty) {
+      String url = _headerProfileImageUrl!;
+      if (!url.startsWith('http://') && !url.startsWith('https://')) {
+        url = url.startsWith('/') ? '$baseUrl$url' : '$baseUrl/$url';
+      }
+      imageProvider = NetworkImage(url);
+    }
 
     return Container(
       width: double.infinity,
@@ -213,14 +286,19 @@ class _BusinessDealersState extends State<BusinessDealers> {
             radius: 22,
             backgroundColor:
             primaryColor.withValues(alpha: 0.12),
-            child: Text(
-              initials,
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-                color: darkColor,
-              ),
-            ),
+            backgroundImage: imageProvider,
+            onBackgroundImageError: imageProvider != null
+                ? (exception, stackTrace) {
+                    debugPrint('Header image error: $exception');
+                  }
+                : null,
+            child: imageProvider == null
+                ? Icon(
+                    Icons.business,
+                    color: darkColor,
+                    size: 23,
+                  )
+                : null,
           ),
 
           const SizedBox(width: 10),
