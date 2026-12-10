@@ -146,6 +146,22 @@ class _dealerProfileState extends State<dealerProfile> {
     return await secureStorage.read(key: 'accessToken');
   }
 
+  String _errorMessage(Map<String, dynamic> data) {
+    final detail = data['detail']?.toString();
+    if (detail != null && detail.isNotEmpty) return detail;
+
+    for (final value in data.values) {
+      if (value is List && value.isNotEmpty) return value.first.toString();
+      if (value is String && value.isNotEmpty) return value;
+    }
+
+    return 'Something went wrong. Please try again.';
+  }
+
+  String _cleanError(Object e) {
+    return e.toString().replaceFirst('Exception: ', '');
+  }
+
   // REFRESH ACCESS TOKEN
 
   Future<String?> refreshAccessToken() async {
@@ -822,9 +838,9 @@ class _dealerProfileState extends State<dealerProfile> {
                                   return;
                                 }
 
-                                if (newPass.length < 6) {
+                                if (newPass.length < 8) {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('New password must be at least 6 characters')),
+                                    const SnackBar(content: Text('New password must be at least 8 characters')),
                                   );
                                   return;
                                 }
@@ -842,24 +858,81 @@ class _dealerProfileState extends State<dealerProfile> {
 
                                 try {
                                   String? token = await getAccessToken();
-                                  await http.post(
+
+                                  // One request changes the password and
+                                  // saves the profile together.
+                                  final body = <String, dynamic>{
+                                    'old_password': currentPass,
+                                    'new_password': newPass,
+                                    'confirm_password': confirmPass,
+                                  };
+
+                                  for (final key in const [
+                                    'full_name',
+                                    'business_name',
+                                    'email',
+                                    'phone_number',
+                                    'location',
+                                  ]) {
+                                    final value =
+                                        widget.profileData[key]?.toString().trim();
+                                    if (value != null &&
+                                        value.isNotEmpty &&
+                                        value != 'null') {
+                                      body[key] = value;
+                                    }
+                                  }
+
+                                  final response = await http.post(
                                     Uri.parse('$baseUrl/api/accounts/change-password/'),
                                     headers: {
                                       'Content-Type': 'application/json',
                                       if (token != null) 'Authorization': 'Bearer $token',
                                     },
-                                    body: jsonEncode({
-                                      'old_password': currentPass,
-                                      'new_password': newPass,
-                                    }),
+                                    body: jsonEncode(body),
                                   );
-                                } catch (_) {}
+
+                                  Map<String, dynamic> decoded = {};
+                                  try {
+                                    final parsed = jsonDecode(response.body);
+                                    if (parsed is Map<String, dynamic>) {
+                                      decoded = parsed;
+                                    }
+                                  } catch (_) {}
+
+                                  if (response.statusCode < 200 ||
+                                      response.statusCode >= 300) {
+                                    throw Exception(_errorMessage(decoded));
+                                  }
+
+                                  if (mounted && decoded.isNotEmpty) {
+                                    setState(() {
+                                      widget.profileData.addAll(decoded);
+                                    });
+                                  }
+                                } catch (e) {
+                                  if (modalContext.mounted) {
+                                    setModalState(() {
+                                      isSaving = false;
+                                    });
+                                  }
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Could not change password: ${_cleanError(e)}',
+                                      ),
+                                    ),
+                                  );
+                                  return;
+                                }
 
                                 if (!modalContext.mounted) return;
                                 Navigator.pop(modalContext);
+                                if (!context.mounted) return;
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
-                                    content: Text('Password changed successfully!'),
+                                    content: Text('Password and profile updated successfully!'),
                                     backgroundColor: Colors.green,
                                   ),
                                 );

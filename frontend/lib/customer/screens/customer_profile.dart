@@ -1,8 +1,10 @@
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
 import '../../authentication/screens/loginPage.dart';
@@ -31,6 +33,9 @@ class _CustomerProfileState extends State<CustomerProfile> {
   final Color darkColor = const Color(0xFF480708);
   final Color backgroundColor = const Color(0xFFF5F0F0);
   final Color headerColor = const Color(0xFFFFF7F7);
+
+  static const String baseUrl =
+      'https://gas-daju-backend.onrender.com';
 
   String? profileImagePath;
   String? profileImageUrl;
@@ -234,6 +239,60 @@ class _CustomerProfileState extends State<CustomerProfile> {
     return value;
   }
 
+  // SAVE PROFILE (AND PASSWORD) ON THE BACKEND
+  // Sends a single PATCH to /api/accounts/profile/ containing the profile
+  // fields and, when password fields are included in [body], the password
+  // change as well. Returns the updated profile returned by the backend.
+  Future<Map<String, dynamic>> _saveProfile(
+    Map<String, dynamic> body,
+  ) async {
+    final token = await secureStorage.read(key: 'accessToken');
+
+    final response = await http.patch(
+      Uri.parse('$baseUrl/api/accounts/profile/'),
+      headers: {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode(body),
+    );
+
+    Map<String, dynamic> decoded = {};
+    try {
+      final parsed = jsonDecode(response.body);
+      if (parsed is Map<String, dynamic>) decoded = parsed;
+    } catch (_) {}
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(_errorMessage(decoded));
+    }
+
+    return decoded;
+  }
+
+  String _errorMessage(Map<String, dynamic> data) {
+    final detail = data['detail']?.toString();
+    if (detail != null && detail.isNotEmpty) return detail;
+
+    for (final value in data.values) {
+      if (value is List && value.isNotEmpty) return value.first.toString();
+      if (value is String && value.isNotEmpty) return value;
+    }
+
+    return 'Something went wrong. Please try again.';
+  }
+
+  String _cleanError(Object e) {
+    return e.toString().replaceFirst('Exception: ', '');
+  }
+
+  void _applyProfile(Map<String, dynamic> profile) {
+    if (!mounted) return;
+    setState(() {
+      widget.profileData.addAll(profile);
+    });
+  }
+
   // BACK BUTTON
 
   void goBack(BuildContext context) {
@@ -398,14 +457,33 @@ class _CustomerProfileState extends State<CustomerProfile> {
                                   isSaving = true;
                                 });
 
-                                if (!mounted) return;
-                                setState(() {
-                                  widget.profileData['full_name'] = newName;
-                                  widget.profileData['phone_number'] = newPhone;
-                                  widget.profileData['email'] = newEmail;
-                                  widget.profileData['location'] = newLoc;
-                                });
+                                try {
+                                  final updatedProfile = await _saveProfile({
+                                    'full_name': newName,
+                                    'phone_number': newPhone,
+                                    'email': newEmail,
+                                    'location': newLoc,
+                                  });
 
+                                  _applyProfile(updatedProfile);
+                                } catch (e) {
+                                  if (modalContext.mounted) {
+                                    setModalState(() {
+                                      isSaving = false;
+                                    });
+                                  }
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Could not update profile: ${_cleanError(e)}',
+                                      ),
+                                    ),
+                                  );
+                                  return;
+                                }
+
+                                if (!modalContext.mounted) return;
                                 Navigator.pop(modalContext);
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
@@ -445,6 +523,7 @@ class _CustomerProfileState extends State<CustomerProfile> {
     bool hideCurrent = true;
     bool hideNew = true;
     bool hideConfirm = true;
+    bool isSaving = false;
 
     showModalBottomSheet(
       context: context,
@@ -541,7 +620,9 @@ class _CustomerProfileState extends State<CustomerProfile> {
                       width: double.infinity,
                       height: 48,
                       child: ElevatedButton(
-                        onPressed: () {
+                        onPressed: isSaving
+                            ? null
+                            : () async {
                                 final currentPass = currentPasswordController.text.trim();
                                 final newPass = newPasswordController.text.trim();
                                 final confirmPass = confirmPasswordController.text.trim();
@@ -553,9 +634,9 @@ class _CustomerProfileState extends State<CustomerProfile> {
                                   return;
                                 }
 
-                                if (newPass.length < 6) {
+                                if (newPass.length < 8) {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('New password must be at least 6 characters')),
+                                    const SnackBar(content: Text('New password must be at least 8 characters')),
                                   );
                                   return;
                                 }
@@ -567,10 +648,60 @@ class _CustomerProfileState extends State<CustomerProfile> {
                                   return;
                                 }
 
+                                setModalState(() {
+                                  isSaving = true;
+                                });
+
+                                try {
+                                  // One request changes the password and
+                                  // saves the profile together.
+                                  final body = <String, dynamic>{
+                                    'old_password': currentPass,
+                                    'new_password': newPass,
+                                    'confirm_password': confirmPass,
+                                  };
+
+                                  for (final key in const [
+                                    'full_name',
+                                    'business_name',
+                                    'email',
+                                    'phone_number',
+                                    'location',
+                                  ]) {
+                                    final value =
+                                        widget.profileData[key]?.toString().trim();
+                                    if (value != null &&
+                                        value.isNotEmpty &&
+                                        value != 'null') {
+                                      body[key] = value;
+                                    }
+                                  }
+
+                                  final updatedProfile = await _saveProfile(body);
+                                  _applyProfile(updatedProfile);
+                                } catch (e) {
+                                  if (modalContext.mounted) {
+                                    setModalState(() {
+                                      isSaving = false;
+                                    });
+                                  }
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Could not change password: ${_cleanError(e)}',
+                                      ),
+                                    ),
+                                  );
+                                  return;
+                                }
+
+                                if (!modalContext.mounted) return;
                                 Navigator.pop(modalContext);
+                                if (!context.mounted) return;
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
-                                    content: Text('Password changed successfully!'),
+                                    content: Text('Password and profile updated successfully!'),
                                     backgroundColor: Colors.green,
                                   ),
                                 );
@@ -582,7 +713,9 @@ class _CustomerProfileState extends State<CustomerProfile> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                        child: const Text('Update Password', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                        child: isSaving
+                            ? const CircularProgressIndicator(color: Colors.white)
+                            : const Text('Update Password', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                       ),
                     ),
                   ],
